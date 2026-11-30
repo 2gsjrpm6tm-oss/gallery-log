@@ -1,0 +1,870 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gallery Log">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F1F3F1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101412" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Gallery Log</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: a gallery wall. Sticky header with view switch, grids of framed thumbnails grouped by visit or museum, full-screen sheets for detail and editing. Captions follow the museum wall-label format. */
+:root {
+  --bg: #F1F3F1;
+  --surface: #FFFFFF;
+  --ink: #17201C;
+  --muted: #5B6862;
+  --line: #D9DFDB;
+  --accent: #1E5A4C;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #DCEAE5;
+  --danger: #B3261E;
+  --mat: #E4E8E5;
+  --shadow: 0 1px 2px rgba(20,30,25,.08), 0 6px 18px rgba(20,30,25,.08);
+  --f-display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101412; --surface: #19201D; --ink: #E7ECE9; --muted: #98A59F; --line: #2A3430;
+    --accent: #74C4AB; --accent-ink: #0C1A15; --accent-soft: #1D3530; --danger: #F2B8B5; --mat: #222B27;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.3);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101412; --surface: #19201D; --ink: #E7ECE9; --muted: #98A59F; --line: #2A3430;
+  --accent: #74C4AB; --accent-ink: #0C1A15; --accent-soft: #1D3530; --danger: #F2B8B5; --mat: #222B27;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.3);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--bg); }
+body { color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.gutter { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.inner { max-width: 1080px; margin: 0 auto; }
+
+/* Header */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.top .inner { display: flex; flex-direction: column; gap: 10px; padding-block: 12px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--f-display); font-weight: 700; font-size: 1.35rem; letter-spacing: -.01em; flex: 1; min-width: 0; }
+.brand svg { flex: none; color: var(--accent); }
+.count { font-size: .8rem; color: var(--muted); font-family: var(--f-body); font-weight: 500; font-variant-numeric: tabular-nums; }
+.icon-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; flex: none; }
+.tools { display: flex; gap: 10px; flex-wrap: wrap; }
+.seg { display: flex; background: var(--mat); border-radius: 999px; padding: 3px; flex: none; }
+.seg button { border: 0; background: transparent; padding: 7px 14px; border-radius: 999px; font-size: .88rem; font-weight: 500; color: var(--muted); }
+.seg button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.search { flex: 1 1 200px; min-width: 0; height: 38px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; font-size: 16px; }
+
+/* List */
+main .inner { padding-block: 18px 120px; display: flex; flex-direction: column; gap: 30px; }
+.banner { background: var(--accent-soft); border-radius: var(--r); padding: 10px 14px; font-size: .9rem; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.banner button { margin-left: auto; }
+.group { display: flex; flex-direction: column; gap: 12px; }
+.ghead { display: flex; flex-direction: column; gap: 2px; }
+.ghead h2 { margin: 0; font-family: var(--f-display); font-weight: 700; font-size: 1.25rem; letter-spacing: -.01em; text-wrap: balance; }
+.ghead .meta { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; font-weight: 600; color: var(--accent); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 12px; }
+@media (max-width: 420px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.card { border: 0; background: none; padding: 0; text-align: left; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.thumb { position: relative; aspect-ratio: 4 / 5; max-width: 100%; background: var(--mat); border-radius: 6px; overflow: hidden; box-shadow: var(--shadow); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s ease; }
+.card:hover .thumb img { transform: scale(1.03); }
+.tag { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.62); color: #fff; font-size: .66rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; }
+.label { display: flex; flex-direction: column; min-width: 0; font-size: .85rem; line-height: 1.3; }
+.label .a { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.label .t { font-style: italic; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.empty { text-align: center; padding: 60px 10px; display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--muted); }
+.empty h2 { margin: 0; color: var(--ink); font-family: var(--f-display); font-size: 1.4rem; }
+.empty p { margin: 0; max-width: 34ch; }
+
+.fab { position: fixed; z-index: 15; right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 14px 20px 14px 16px; display: flex; align-items: center; gap: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.22); }
+
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 9px 16px; font-weight: 500; font-size: .92rem; display: inline-flex; align-items: center; gap: 7px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.danger { color: var(--danger); }
+.btn.danger.solid { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+.btn[disabled] { opacity: .5; cursor: default; }
+
+/* Sheets */
+.sheet { position: fixed; inset: 0; z-index: 40; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; animation: up .22s ease; }
+@keyframes up { from { transform: translateY(24px); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } .thumb img { transition: none; } }
+.sheet-bar { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top, 0px); }
+.sheet-bar .inner { display: flex; align-items: center; gap: 10px; padding-block: 10px; max-width: 760px; }
+.sheet-bar h2 { margin: 0; flex: 1; font-family: var(--f-display); font-size: 1.1rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-body { max-width: 760px; margin: 0 auto; padding-block: 18px calc(40px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 20px; }
+
+.viewer { background: var(--mat); border-radius: var(--r); display: grid; place-items: center; padding: 14px; }
+.viewer img { max-height: 62vh; width: auto; border-radius: 3px; box-shadow: var(--shadow); }
+.wall-label { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 16px 18px; display: flex; flex-direction: column; gap: 3px; max-width: 46ch; }
+.wall-label .artist { font-weight: 600; font-size: 1.05rem; }
+.wall-label .title { font-style: italic; font-size: 1.05rem; }
+.wall-label .medium { color: var(--muted); font-size: .9rem; }
+.notes { white-space: pre-wrap; max-width: 65ch; margin: 0; }
+.place { display: flex; flex-direction: column; gap: 2px; font-size: .92rem; }
+.place .meta { color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
+.confirm span { flex: 1 1 180px; }
+
+/* Form */
+.picker { border: 1.5px dashed var(--line); border-radius: var(--r); background: var(--surface); padding: 16px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.picker p { margin: 0; color: var(--muted); font-size: .88rem; }
+.previews { display: flex; gap: 8px; flex-wrap: wrap; }
+.previews img { width: 84px; height: 105px; object-fit: cover; border-radius: 4px; box-shadow: var(--shadow); }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.fields .full { grid-column: 1 / -1; }
+@media (max-width: 520px) { .fields { grid-template-columns: 1fr; } }
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field label { font-size: .78rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.field input, .field textarea { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 10px 12px; font-size: 16px; }
+.field textarea { min-height: 110px; resize: vertical; }
+.section-label { font-family: var(--f-display); font-weight: 700; font-size: 1rem; margin: 6px 0 -4px; }
+.error { color: var(--danger); font-size: .9rem; margin: 0; }
+
+.scan { background: var(--accent-soft); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.scan h3 { margin: 0; font-family: var(--f-display); font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+.scan p { margin: 0; font-size: .9rem; }
+.scan .row { flex-wrap: wrap; }
+.scan select { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 12px; font-size: 16px; }
+.scan-status { font-size: .9rem; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+.scan-status.err { color: var(--danger); }
+.bar { height: 6px; border-radius: 3px; background: var(--surface); overflow: hidden; flex: 1 1 120px; max-width: 220px; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.raw summary { cursor: pointer; font-size: .88rem; color: var(--muted); }
+.raw pre { white-space: pre-wrap; font-size: .82rem; background: var(--surface); border-radius: 6px; padding: 10px; margin: 8px 0 0; max-height: 220px; overflow: auto; }
+.field.filled input, .field.filled textarea { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.settings-list { display: flex; flex-direction: column; gap: 14px; }
+.setting { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.setting h3 { margin: 0; font-size: 1rem; }
+.setting p, .setting ol { margin: 0; color: var(--muted); font-size: .92rem; }
+.setting ol { padding-left: 1.2em; }
+
+.toast { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: .9rem; max-width: calc(100% - 32px); text-align: center; box-shadow: var(--shadow); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<header class="top gutter">
+  <div class="inner">
+    <div class="row">
+      <div class="brand">
+        <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><rect x="2" y="2" width="22" height="22" rx="2" stroke="currentColor" stroke-width="2.2"/><rect x="6.5" y="6.5" width="13" height="13" fill="currentColor" opacity=".25"/><circle cx="16" cy="10" r="1.8" fill="currentColor"/><path d="M6.5 19.5 11 13l3.5 4 2-2.5 3 5" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
+        <span>Gallery Log</span>
+        <span class="count" id="count"></span>
+      </div>
+      <button class="icon-btn" id="btn-settings" type="button" aria-label="Backup and settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+      </button>
+    </div>
+    <div class="tools">
+      <div class="seg" role="tablist" aria-label="Order by">
+        <button type="button" role="tab" data-view="visits" aria-selected="true">Visits</button>
+        <button type="button" role="tab" data-view="museums" aria-selected="false">Museums</button>
+        <button type="button" role="tab" data-view="all" aria-selected="false">All</button>
+      </div>
+      <label class="vh" for="search">Search</label>
+      <input class="search" id="search" type="search" placeholder="Search artist, title, museum" autocomplete="off">
+    </div>
+  </div>
+</header>
+
+<main class="gutter"><div class="inner" id="list"></div></main>
+
+<button class="fab" id="fab" type="button">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+  Add artwork
+</button>
+
+<!-- Detail -->
+<div class="sheet" id="sheet-detail" hidden role="dialog" aria-modal="true" aria-labelledby="d-bar-title">
+  <div class="sheet-bar gutter"><div class="inner">
+    <button class="icon-btn" type="button" data-close aria-label="Back">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h2 id="d-bar-title"></h2>
+    <button class="btn" type="button" id="d-edit">Edit</button>
+  </div></div>
+  <div class="gutter"><div class="sheet-body">
+    <div class="viewer"><img id="d-img" alt=""></div>
+    <div class="wall-label">
+      <span class="artist" id="d-artist"></span>
+      <span><span class="title" id="d-title"></span><span id="d-year"></span></span>
+      <span class="medium" id="d-medium"></span>
+    </div>
+    <p class="notes" id="d-notes"></p>
+    <div class="place">
+      <span class="eyebrow">Seen at</span>
+      <strong id="d-museum"></strong>
+      <span class="meta" id="d-when"></span>
+    </div>
+    <div class="actions">
+      <button class="btn primary" type="button" id="d-save">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+        Save photo to iPhone
+      </button>
+      <button class="btn danger" type="button" id="d-delete">Delete</button>
+    </div>
+    <div class="confirm" id="d-confirm" hidden>
+      <span>Delete this artwork and its photo from Gallery Log?</span>
+      <button class="btn" type="button" id="d-cancel">Keep it</button>
+      <button class="btn danger solid" type="button" id="d-really">Delete</button>
+    </div>
+  </div></div>
+</div>
+
+<!-- Add / edit -->
+<div class="sheet" id="sheet-form" hidden role="dialog" aria-modal="true" aria-labelledby="f-title">
+  <form id="form" novalidate>
+    <div class="sheet-bar gutter"><div class="inner">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <h2 id="f-title">Add artwork</h2>
+      <button class="btn primary" type="submit" id="f-submit">Save</button>
+    </div></div>
+    <div class="gutter"><div class="sheet-body">
+      <div class="picker">
+        <div class="previews" id="f-previews"></div>
+        <p id="f-hint">Take a photo of the painting or pick one from your library. Pick several and each becomes its own artwork with the details below.</p>
+        <label class="btn" for="f-photo">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span id="f-photo-label">Choose photo</span>
+        </label>
+        <input class="vh" id="f-photo" type="file" accept="image/*" multiple>
+      </div>
+
+      <div class="scan">
+        <h3>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9h8M8 12h8M8 15h5"/></svg>
+          Scan the wall label
+        </h3>
+        <p>Take a photo of the text plaque next to the artwork. Gallery Log reads it and fills in the artist, title, date, medium and description for you. Check them before you save.</p>
+        <div class="row">
+          <label class="btn primary" for="f-label-photo" id="f-scan-btn">Scan label</label>
+          <input class="vh" id="f-label-photo" type="file" accept="image/*">
+          <span id="f-lang-wrap" hidden>
+            <label class="vh" for="f-lang">Label language</label>
+            <select id="f-lang">
+              <option value="eng">English</option><option value="fra">Français</option><option value="deu">Deutsch</option>
+              <option value="nld">Nederlands</option><option value="spa">Español</option><option value="ita">Italiano</option><option value="por">Português</option>
+            </select>
+          </span>
+        </div>
+        <div class="scan-status" id="f-scan-status" hidden></div>
+        <details class="raw" id="f-scan-raw" hidden><summary>Text read from the label</summary><pre></pre></details>
+      </div>
+
+      <div class="section-label">Wall label</div>
+      <div class="fields">
+        <div class="field"><label for="f-artist">Artist</label><input id="f-artist" autocomplete="off" list="dl-artist" placeholder="e.g. Berthe Morisot"></div>
+        <div class="field"><label for="f-name">Title</label><input id="f-name" autocomplete="off" placeholder="e.g. The Cradle"></div>
+        <div class="field"><label for="f-year">Date</label><input id="f-year" autocomplete="off" placeholder="e.g. 1872 or c. 1500"></div>
+        <div class="field"><label for="f-medium">Medium</label><input id="f-medium" autocomplete="off" list="dl-medium" placeholder="e.g. Oil on canvas"></div>
+        <div class="field full"><label for="f-desc">Description and notes</label><textarea id="f-desc" placeholder="What caught your eye, what the guide said, where it hung…"></textarea></div>
+      </div>
+
+      <div class="section-label">Visit</div>
+      <div class="fields">
+        <div class="field full"><label for="f-museum">Museum or location</label><input id="f-museum" autocomplete="off" list="dl-museum" placeholder="e.g. Musée d’Orsay"></div>
+        <div class="field"><label for="f-city">City</label><input id="f-city" autocomplete="off" list="dl-city" placeholder="e.g. Paris"></div>
+        <div class="field"><label for="f-date">Visit date</label><input id="f-date" type="date"></div>
+      </div>
+      <p class="error" id="f-error" hidden></p>
+    </div></div>
+  </form>
+  <datalist id="dl-museum"></datalist><datalist id="dl-city"></datalist><datalist id="dl-artist"></datalist>
+  <datalist id="dl-medium"><option value="Oil on canvas"><option value="Oil on panel"><option value="Tempera on panel"><option value="Watercolour on paper"><option value="Acrylic on canvas"><option value="Fresco"><option value="Pastel on paper"><option value="Ink on paper"><option value="Bronze"><option value="Marble"><option value="Photograph"></datalist>
+</div>
+
+<!-- Settings -->
+<div class="sheet" id="sheet-settings" hidden role="dialog" aria-modal="true" aria-labelledby="s-title">
+  <div class="sheet-bar gutter"><div class="inner">
+    <button class="icon-btn" type="button" data-close aria-label="Back">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h2 id="s-title">Backup and settings</h2>
+  </div></div>
+  <div class="gutter"><div class="sheet-body settings-list">
+    <div class="setting">
+      <h3>Install on iPhone</h3>
+      <ol>
+        <li>Open Gallery Log’s web address in Safari.</li>
+        <li>Tap the Share button, then <strong>Add to Home Screen</strong>.</li>
+        <li>Open it from the Home Screen. It runs full screen and works offline.</li>
+      </ol>
+      <p id="s-install-note"></p>
+    </div>
+    <div class="setting">
+      <h3>Your photos</h3>
+      <p id="s-storage">Photos are stored on this device only.</p>
+    </div>
+    <div class="setting">
+      <h3>Backup</h3>
+      <p>Save every artwork and photo as one file (to Files or iCloud Drive), or restore from a backup file.</p>
+      <div class="actions">
+        <button class="btn primary" type="button" id="s-export">Save backup file</button>
+        <label class="btn" for="s-import">Restore from backup</label>
+        <input class="vh" id="s-import" type="file" accept="application/json,.json">
+      </div>
+    </div>
+    <div class="setting" id="s-examples" hidden>
+      <h3>Example artworks</h3>
+      <p>Gallery Log started with five example artworks so you can see how it works. Remove them when you’re ready.</p>
+      <div class="actions"><button class="btn danger" type="button" id="s-remove-examples">Remove examples</button></div>
+    </div>
+  </div></div>
+</div>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+(() => {
+"use strict";
+const $ = s => document.querySelector(s);
+const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const state = { works: [], view: "visits", q: "", db: null, urls: new Map(), current: null, editing: null, pending: [], busy: false };
+
+/* ---------- storage ---------- */
+function req(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function openDB() {
+  return new Promise((res, rej) => {
+    let r;
+    try { r = indexedDB.open("gallery-log", 1); } catch (e) { rej(e); return; }
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore("works", { keyPath: "id" }); d.createObjectStore("meta"); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+const os = (name, mode) => state.db.transaction(name, mode).objectStore(name);
+const dbAll = async () => state.db ? req(os("works", "readonly").getAll()) : [];
+const dbPut = async w => { if (state.db) await req(os("works", "readwrite").put(w)); };
+const dbDel = async id => { if (state.db) await req(os("works", "readwrite").delete(id)); };
+const metaGet = async k => { try { return state.db ? await req(os("meta", "readonly").get(k)) : null; } catch (e) { return null; } };
+const metaSet = async (k, v) => { try { if (state.db) await req(os("meta", "readwrite").put(v, k)); } catch (e) {} };
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+/* ---------- helpers ---------- */
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k);
+  return el;
+}
+function url(w, kind) {
+  const key = w.id + ":" + kind;
+  if (!state.urls.has(key)) state.urls.set(key, URL.createObjectURL(w[kind] || w.full));
+  return state.urls.get(key);
+}
+function dropUrls(id) { for (const k of ["thumb", "full"]) { const key = id + ":" + k; if (state.urls.has(key)) { URL.revokeObjectURL(state.urls.get(key)); state.urls.delete(key); } } }
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+function fmtDate(s, long) {
+  if (!s) return "No date";
+  const d = new Date(s + "T12:00:00");
+  if (isNaN(d)) return s;
+  return d.toLocaleDateString(undefined, long ? { weekday: "short", day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" });
+}
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+let toastTimer;
+function toast(msg, ms = 2600) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, ms); }
+const safeName = s => (s || "artwork").replace(/[^\p{L}\p{N} _-]+/gu, "").trim().replace(/\s+/g, "-").slice(0, 60) || "artwork";
+
+/* ---------- images ---------- */
+async function loadImage(blob) {
+  if (window.createImageBitmap) { try { return await createImageBitmap(blob, { imageOrientation: "from-image" }); } catch (e) {} }
+  return new Promise((res, rej) => {
+    const img = new Image(); const u = URL.createObjectURL(blob);
+    img.onload = () => { URL.revokeObjectURL(u); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error("This file isn’t an image Gallery Log can read. Try a JPEG or PNG.")); };
+    img.src = u;
+  });
+}
+function scaleTo(src, max, q) {
+  const w = src.naturalWidth || src.width, hgt = src.naturalHeight || src.height;
+  const s = Math.min(1, max / Math.max(w, hgt));
+  const c = document.createElement("canvas");
+  c.width = Math.round(w * s); c.height = Math.round(hgt * s);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, "image/jpeg", q));
+}
+async function processFile(blob) { const img = await loadImage(blob); return { full: await scaleTo(img, 2400, 0.86), thumb: await scaleTo(img, 640, 0.8) }; }
+function blobToDataURL(b) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); }); }
+function dataURLToBlob(d) {
+  const [head, body] = d.split(","); const mime = (head.match(/data:([^;]+)/) || [])[1] || "image/jpeg";
+  const bin = atob(body); const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+
+/* ---------- give a file to the user ---------- */
+async function giveFile(blob, name, title) {
+  const file = new File([blob], name, { type: blob.type });
+  const dl = inFrame && window.claude?.use ? await claude.use("downloads").catch(() => null) : null;
+  if (dl) {
+    try { await dl.save({ filename: name, data: blob }); toast("Saved"); }
+    catch (e) { if (e?.code !== "declined") toast("This view can’t save files. Open the installed app to save.", 3600); }
+    return;
+  }
+  if (navigator.canShare && navigator.share) {
+    try { if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title }); return; } }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  const a = h("a", { href: URL.createObjectURL(file), download: name });
+  document.body.append(a); a.click(); a.remove();
+  toast(inFrame ? "This preview can’t save files. Open the installed app to save." : "Saved to Downloads.", 3600);
+}
+
+/* ---------- render ---------- */
+function filtered() {
+  const q = state.q.trim().toLowerCase();
+  if (!q) return state.works;
+  return state.works.filter(w => [w.title, w.artist, w.year, w.medium, w.description, w.museum, w.city].join(" ").toLowerCase().includes(q));
+}
+const byRecent = (a, b) => (b.visitDate || "").localeCompare(a.visitDate || "") || (b.created || 0) - (a.created || 0);
+const museumOf = w => (w.museum || "").trim() || "Unknown location";
+
+function card(w) {
+  return h("button", { class: "card", type: "button", onclick: () => openDetail(w.id) },
+    h("div", { class: "thumb" }, h("img", { src: url(w, "thumb"), alt: (w.title || "Untitled") + (w.artist ? " by " + w.artist : ""), loading: "lazy", decoding: "async" }), w.example ? h("span", { class: "tag" }, "Example") : null),
+    h("div", { class: "label" }, h("span", { class: "a" }, w.artist || "Unknown artist"), h("span", { class: "t" }, w.title || "Untitled")));
+}
+function group(eyebrow, title, meta, works) {
+  return h("section", { class: "group" },
+    h("div", { class: "ghead" }, eyebrow ? h("span", { class: "eyebrow" }, eyebrow) : null, h("h2", {}, title), meta ? h("span", { class: "meta" }, meta) : null),
+    h("div", { class: "grid" }, works.map(card)));
+}
+function render() {
+  const list = $("#list"); list.replaceChildren();
+  $("#count").textContent = state.works.length ? plural(state.works.length, "artwork", "artworks") : "";
+  if (!state.db) list.append(h("div", { class: "banner" }, "This browser isn’t letting Gallery Log store photos, so new artworks disappear when you close it."));
+  const ex = state.works.filter(w => w.example).length;
+  if (ex && !state.q) list.append(h("div", { class: "banner" }, "These " + ex + " artworks are examples. Add your own with the camera button.", h("button", { class: "btn", type: "button", onclick: removeExamples }, "Remove examples")));
+  if (!state.works.length) {
+    list.append(h("div", { class: "empty" }, h("h2", {}, "Your gallery is empty"), h("p", {}, "Photograph a painting at the museum, add the wall label and your notes, and it lands here sorted by visit and museum."), h("button", { class: "btn primary", type: "button", onclick: () => openForm() }, "Add your first artwork")));
+    return;
+  }
+  const items = filtered().slice().sort(byRecent);
+  if (!items.length) { list.append(h("div", { class: "empty" }, h("h2", {}, "No matches"), h("p", {}, "Nothing matches “" + state.q.trim() + "”. Try an artist, a title or a museum."))); return; }
+
+  if (state.view === "all") {
+    list.append(group(null, state.q ? "Results" : "All artworks", plural(items.length, "artwork", "artworks"), items));
+  } else if (state.view === "visits") {
+    const m = new Map();
+    for (const w of items) { const k = museumOf(w).toLowerCase() + "|" + (w.visitDate || ""); if (!m.has(k)) m.set(k, []); m.get(k).push(w); }
+    for (const ws of m.values()) {
+      const w = ws[0];
+      list.append(group(fmtDate(w.visitDate, true), museumOf(w), [w.city, plural(ws.length, "artwork", "artworks")].filter(Boolean).join(" · "), ws));
+    }
+  } else {
+    const m = new Map();
+    for (const w of items) { const k = museumOf(w).toLowerCase(); if (!m.has(k)) m.set(k, []); m.get(k).push(w); }
+    const groups = [...m.values()].sort((a, b) => museumOf(a[0]).localeCompare(museumOf(b[0])));
+    for (const ws of groups) {
+      const visits = new Set(ws.map(w => w.visitDate || "")).size;
+      const city = ws.find(w => w.city)?.city;
+      list.append(group(city || null, museumOf(ws[0]), [plural(visits, "visit", "visits"), plural(ws.length, "artwork", "artworks")].join(" · "), ws));
+    }
+  }
+}
+function fillDatalists() {
+  const fill = (id, key) => { const vals = [...new Set(state.works.map(w => (w[key] || "").trim()).filter(Boolean))].sort(); $(id).replaceChildren(...vals.map(v => h("option", { value: v }))); };
+  fill("#dl-museum", "museum"); fill("#dl-city", "city"); fill("#dl-artist", "artist");
+}
+function refresh() { render(); fillDatalists(); }
+
+/* ---------- sheets ---------- */
+let lastFocus = null;
+function openSheet(id) { lastFocus = document.activeElement; const s = $(id); s.hidden = false; s.scrollTop = 0; document.body.style.overflow = "hidden"; s.querySelector("[data-close]")?.focus({ preventScroll: true }); }
+function closeSheet(id) { $(id).hidden = true; if (![...document.querySelectorAll(".sheet")].some(s => !s.hidden)) document.body.style.overflow = ""; lastFocus?.focus?.({ preventScroll: true }); }
+document.querySelectorAll(".sheet").forEach(s => s.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => closeSheet("#" + s.id))));
+document.addEventListener("keydown", e => { if (e.key !== "Escape") return; const open = [...document.querySelectorAll(".sheet")].filter(s => !s.hidden).pop(); if (open) closeSheet("#" + open.id); });
+
+/* ---------- detail ---------- */
+function openDetail(id) {
+  const w = state.works.find(x => x.id === id); if (!w) return;
+  state.current = id;
+  $("#d-bar-title").textContent = w.title || "Untitled";
+  $("#d-img").src = url(w, "full");
+  $("#d-img").alt = (w.title || "Untitled") + (w.artist ? " by " + w.artist : "");
+  $("#d-artist").textContent = w.artist || "Unknown artist";
+  $("#d-title").textContent = w.title || "Untitled";
+  $("#d-year").textContent = w.year ? ", " + w.year : "";
+  $("#d-medium").textContent = w.medium || "";
+  $("#d-medium").hidden = !w.medium;
+  $("#d-notes").textContent = w.description || "";
+  $("#d-notes").hidden = !w.description;
+  $("#d-museum").textContent = museumOf(w);
+  $("#d-when").textContent = [w.city, fmtDate(w.visitDate, true)].filter(Boolean).join(" · ");
+  $("#d-confirm").hidden = true;
+  openSheet("#sheet-detail");
+}
+$("#d-edit").addEventListener("click", () => { const w = state.works.find(x => x.id === state.current); if (w) openForm(w); });
+$("#d-save").addEventListener("click", () => { const w = state.works.find(x => x.id === state.current); if (w) giveFile(w.full, safeName([w.artist, w.title].filter(Boolean).join(" - ")) + ".jpg", w.title || "Artwork"); });
+$("#d-delete").addEventListener("click", () => { $("#d-confirm").hidden = false; $("#d-really").focus(); });
+$("#d-cancel").addEventListener("click", () => { $("#d-confirm").hidden = true; });
+$("#d-really").addEventListener("click", async () => {
+  const id = state.current;
+  try { await dbDel(id); } catch (e) { toast("Couldn’t delete it. Try again."); return; }
+  state.works = state.works.filter(w => w.id !== id); dropUrls(id);
+  closeSheet("#sheet-detail"); refresh(); toast("Deleted");
+});
+
+/* ---------- form ---------- */
+const F = id => $("#f-" + id);
+async function openForm(w) {
+  state.editing = w ? w.id : null; state.pending = [];
+  $("#form").reset(); F("error").hidden = true; F("previews").replaceChildren();
+  scanStatus(""); $("#f-scan-raw").hidden = true; document.querySelectorAll(".field.filled").forEach(f => f.classList.remove("filled"));
+  $("#f-lang-wrap").hidden = !!claudeReader;
+  try { const l = localStorage.getItem("gl-lang"); if (l) $("#f-lang").value = l; } catch (e) {}
+  F("title").textContent = w ? "Edit artwork" : "Add artwork";
+  F("photo").multiple = !w;
+  F("photo-label").textContent = w ? "Replace photo" : "Choose photo";
+  F("hint").hidden = !!w;
+  if (w) {
+    F("previews").append(h("img", { src: url(w, "thumb"), alt: "" }));
+    F("artist").value = w.artist || ""; F("name").value = w.title || ""; F("year").value = w.year || ""; F("medium").value = w.medium || "";
+    F("desc").value = w.description || ""; F("museum").value = w.museum || ""; F("city").value = w.city || ""; F("date").value = w.visitDate || "";
+  } else {
+    const last = (await metaGet("lastVisit")) || {};
+    F("museum").value = last.date === today() ? last.museum || "" : "";
+    F("city").value = last.date === today() ? last.city || "" : "";
+    F("date").value = today();
+  }
+  openSheet("#sheet-form");
+}
+F("photo").addEventListener("change", async e => {
+  const files = [...e.target.files]; if (!files.length) return;
+  F("error").hidden = true; state.busy = true; F("submit").disabled = true; F("submit").textContent = "Preparing…";
+  try {
+    state.pending = [];
+    for (const f of files) state.pending.push(await processFile(f));
+    F("previews").replaceChildren(...state.pending.map(p => h("img", { src: URL.createObjectURL(p.thumb), alt: "" })));
+    F("photo-label").textContent = state.editing ? "Replace photo" : state.pending.length > 1 ? plural(state.pending.length, "photo", "photos") + " chosen" : "Choose different photo";
+  } catch (err) { F("error").textContent = err.message || "Couldn’t read that photo."; F("error").hidden = false; }
+  state.busy = false; F("submit").disabled = false; F("submit").textContent = "Save"; e.target.value = "";
+});
+$("#form").addEventListener("submit", async e => {
+  e.preventDefault(); if (state.busy) return;
+  const v = { artist: F("artist").value.trim(), title: F("name").value.trim(), year: F("year").value.trim(), medium: F("medium").value.trim(), description: F("desc").value.trim(), museum: F("museum").value.trim(), city: F("city").value.trim(), visitDate: F("date").value };
+  if (!state.editing && !state.pending.length) { F("error").textContent = "Add a photo of the artwork first."; F("error").hidden = false; return; }
+  const saved = [];
+  try {
+    if (state.editing) {
+      const w = state.works.find(x => x.id === state.editing);
+      Object.assign(w, v, { example: false, updated: Date.now() });
+      if (state.pending[0]) { Object.assign(w, state.pending[0]); dropUrls(w.id); }
+      await dbPut(w); saved.push(w);
+    } else {
+      let n = 0;
+      for (const p of state.pending) { const w = { id: uid(), ...v, ...p, created: Date.now() + n++ }; await dbPut(w); state.works.push(w); saved.push(w); }
+    }
+  } catch (err) {
+    F("error").textContent = "Couldn’t save. Your iPhone may be low on storage."; F("error").hidden = false; return;
+  }
+  metaSet("lastVisit", { museum: v.museum, city: v.city, date: v.visitDate });
+  const wasEditing = state.editing;
+  closeSheet("#sheet-form"); refresh();
+  if (wasEditing) openDetail(wasEditing);
+  toast(saved.length > 1 ? "Saved " + saved.length + " artworks" : "Saved");
+});
+
+/* ---------- scan the wall label ---------- */
+// Two readers: Claude (when the page runs inside Claude and the viewer allows it) or Tesseract on the device.
+let claudeReader = null;
+async function findClaudeReader() {
+  if (!window.claude?.use) return null;
+  try {
+    const s = await claude.use("sample"); if (!s) return null;
+    const l = await s.limits().catch(() => null);
+    return l?.images ? s : null;
+  } catch (e) { return null; }
+}
+let tessLoading = null;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  return tessLoading ||= new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+    s.crossOrigin = "anonymous";
+    s.onload = () => res(window.Tesseract);
+    s.onerror = () => { tessLoading = null; rej(new Error("offline")); };
+    document.head.append(s);
+  });
+}
+async function readWithTesseract(blob, lang, progress) {
+  const T = await loadTesseract();
+  const worker = await T.createWorker(lang, 1, {
+    logger: m => { if (m.status === "recognizing text") progress("Reading the label…", m.progress); else if (/load|initializ/i.test(m.status)) progress(m.status.includes("language") ? "Downloading the " + $("#f-lang").selectedOptions[0].text + " reader (first time only)…" : "Starting the reader…", null); }
+  });
+  try { const { data } = await worker.recognize(blob); return data.text || ""; }
+  finally { worker.terminate().catch(() => {}); }
+}
+async function readWithClaude(blob) {
+  const prompt = `This photo shows a museum wall label: the text plaque that hangs next to an artwork. Read it and reply with JSON only, no other text, in this shape:
+{"artist":"","title":"","year":"","medium":"","description":"","museum":"","city":"","text":""}
+- artist: the artist's name only, without nationality or life dates. Several artists: join with " and ". Unknown or workshop: as written.
+- title: the artwork's title, as written (keep its language).
+- year: the artwork's date as written, e.g. "1889", "c. 1650", "1503–1506".
+- medium: the materials as written, e.g. "Oil on canvas".
+- description: the label's explanatory paragraph(s), word for word, paragraphs separated by \\n\\n. Leave out credit lines (gift of, purchased, inventory numbers).
+- museum, city: only if the label itself names them, otherwise "".
+- text: every piece of text on the label, line breaks as \\n.
+Use "" for anything that is not on the label. If the photo shows no label text, return all fields as "".`;
+  return claudeReader.json(prompt, { images: [blob], modelTier: "quick" });
+}
+
+// Turns raw label text into fields. Labels usually run: artist (with nationality/dates), title, date, medium, then a paragraph and a credit line.
+function parseLabel(raw) {
+  const MED = /\b(oil|tempera|acrylic|watercolou?r|gouache|pastel|ink|charcoal|graphite|pencil|chalk|crayon|bronze|marble|terracotta|plaster|fresco|canvas|panel|paper|linen|vellum|parchment|wood|board|copper|photograph|gelatin|albumen|print|etching|engraving|lithograph|woodcut|screenprint|mixed media|huile|toile|bois|papier|aquarelle|öl|leinwand|holz|olieverf|doek|paneel|óleo|lienzo|tabla|olio|tela|tavola)\b/i;
+  const YEAR = /^(?:(?:c\.?|ca\.?|circa|about|around|vers|um|omstreeks|hacia|before|after|dated)\s*)?\d{3,4}s?(?:\s*(?:[-–—\/]|to|and|tot|à)\s*\d{2,4})?\.?$/i;
+  const LIFE = /(?:\b(?:born|b\.|né|née|geb\.|geboren|active|actif|werkzaam)\s*(?:c\.\s*)?\d{4})|\(?\b\d{4}\s*[-–—]\s*(?:\p{L}+\s*,?\s*)?(?:\d{4}|present|\))/u;
+  const CREDIT = /^(gift|purchased|purchase|bequest|bequeathed|on loan|loan|lent|collection of|acquired|inv\.?|inventory|accession|acc\.|museum purchase|courtesy|©|photo|schenking|legaat|aankoop|don de|legs|achat|dépôt|schenkung|leihgabe|donación|dono)\b/i;
+  const letters = l => (l.match(/[\p{L}\p{N}]/gu) || []).length;
+  const lines = raw.split(/\r?\n/).map(l => l.replace(/[|_~`^*<>{}\[\]]+/g, " ").replace(/\s+/g, " ").trim())
+    .filter(l => l.length > 1 && letters(l) >= Math.max(2, l.replace(/\s/g, "").length * 0.6));
+  const out = { artist: "", title: "", year: "", medium: "", description: "" };
+  const head = []; const desc = []; let inDesc = false;
+  for (const l of lines) {
+    if (CREDIT.test(l) || /^(no\.|nr\.|object number|SK-|RF ?\d|NG\d|\d{2,}\.\d+)/i.test(l)) continue;
+    if (inDesc) { desc.push(l); continue; }
+    if (!out.year && YEAR.test(l)) { out.year = l.replace(/\.$/, ""); continue; }
+    if (!out.medium && MED.test(l) && l.length < 70 && !/\.\s+\S/.test(l)) {
+      const m = l.match(/^(.*?),\s*((?:c\.?|ca\.?|circa)?\s*\d{4}(?:\s*[-–—]\s*\d{2,4})?)$/i);
+      if (m && !out.year) { out.medium = m[1]; out.year = m[2]; } else out.medium = l.replace(/\.$/, "");
+      continue;
+    }
+    if (LIFE.test(l)) {
+      if (!out.artist) {
+        // "Vincent van Gogh (1853–1890)" or "Vincent van Gogh, Dutch, 1853–1890" carry the name; "Dutch, 1853–1890" follows it.
+        const paren = l.match(/^([^,(]+?)\s*\(/);
+        const comma = l.match(/^([^,(]+?)\s*,/);
+        const nameish = s => s && !/\d/.test(s) && letters(s) > 2;
+        if (paren && nameish(paren[1])) out.artist = paren[1].trim();
+        else if (comma && nameish(comma[1]) && /\s/.test(comma[1].trim())) out.artist = comma[1].trim();
+        else if (head.length) out.artist = head.pop();
+      }
+      continue;
+    }
+    if (l.length > 58 && head.length >= 1) { inDesc = true; desc.push(l); continue; }
+    const ty = l.match(/^(.*?),\s*((?:c\.?|ca\.?|circa)?\s*\d{4}(?:\s*[-–—]\s*\d{2,4})?)\.?$/i);
+    if (ty && !out.year) { head.push(ty[1]); out.year = ty[2]; continue; }
+    head.push(l);
+  }
+  if (!out.artist && head.length) out.artist = head.shift();
+  if (head.length) out.title = head.shift().replace(/^["“'‘]|["”'’]$/g, "");
+  desc.unshift(...head);
+  out.description = desc.join("\n").replace(/(\p{L})-\n(\p{Ll})/gu, "$1$2").replace(/-\n/g, "-").replace(/\n/g, " ").replace(/\s+/g, " ").trim();
+  return out;
+}
+
+const scanFields = { artist: "artist", title: "name", year: "year", medium: "medium", description: "desc", museum: "museum", city: "city" };
+const fieldNames = { artist: "artist", title: "title", year: "date", medium: "medium", description: "description", museum: "museum", city: "city" };
+function applyScan(found) {
+  const filled = [];
+  document.querySelectorAll(".field.filled").forEach(f => f.classList.remove("filled"));
+  for (const [k, id] of Object.entries(scanFields)) {
+    const v = (found[k] || "").toString().trim(); if (!v) continue;
+    const el = F(id);
+    if ((k === "museum" || k === "city") && el.value.trim()) continue;
+    if (k === "description" && el.value.trim() && el.value.trim() !== v) el.value = el.value.trim() + "\n\n" + v; else el.value = v;
+    el.closest(".field").classList.add("filled"); filled.push(fieldNames[k]);
+  }
+  return filled;
+}
+function scanStatus(text, pct, err) {
+  const s = $("#f-scan-status"); s.hidden = !text; s.classList.toggle("err", !!err); s.replaceChildren(text || "");
+  if (pct != null) s.append(h("span", { class: "bar", role: "progressbar", "aria-valuenow": Math.round(pct * 100), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: "width:" + Math.round(pct * 100) + "%" })));
+}
+const listWords = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+F("label-photo").addEventListener("change", async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  const btn = $("#f-scan-btn"); btn.setAttribute("aria-disabled", "true"); btn.style.pointerEvents = "none"; btn.style.opacity = ".6";
+  $("#f-scan-raw").hidden = true;
+  try {
+    scanStatus("Preparing the photo…", null);
+    const img = await loadImage(file);
+    let found, raw = "";
+    if (claudeReader) {
+      scanStatus("Claude is reading the label…", null);
+      try { found = await readWithClaude(await scaleTo(img, 1600, 0.85)); raw = found?.text || ""; }
+      catch (err) {
+        if (err?.code === "not_granted") { claudeReader = null; $("#f-lang-wrap").hidden = false; throw new Error("Scanning needs your permission to send the photo to Claude. Reload to be asked again."); }
+        if (err?.code === "rate_limited") throw new Error("Too many scans at once. Wait a moment and try again.");
+        throw new Error("Couldn’t read the label. Try again with the text filling more of the photo.");
+      }
+    } else {
+      const lang = $("#f-lang").value; try { localStorage.setItem("gl-lang", lang); } catch (_) {}
+      try { raw = await readWithTesseract(await scaleTo(img, 2000, 0.9), lang, scanStatus); }
+      catch (err) { throw new Error(err?.message === "offline" ? "The label reader needs an internet connection the first time. Connect and try again." : "Couldn’t start the label reader here. Open the installed app and try again."); }
+      found = parseLabel(raw);
+    }
+    if (raw.trim()) { $("#f-scan-raw pre").textContent = raw.trim(); $("#f-scan-raw").hidden = false; }
+    const filled = applyScan(found || {});
+    if (!filled.length) scanStatus("No label text found. Get closer so the text fills the photo, hold steady, and avoid glare.", null, true);
+    else scanStatus("Filled in " + listWords(filled) + ". Check them before saving.", null);
+  } catch (err) { scanStatus(err.message || "Couldn’t read the label.", null, true); }
+  btn.removeAttribute("aria-disabled"); btn.style.pointerEvents = ""; btn.style.opacity = "";
+});
+F("desc").form.addEventListener("input", e => e.target.closest(".field")?.classList.remove("filled"));
+
+/* ---------- settings / backup ---------- */
+$("#btn-settings").addEventListener("click", async () => {
+  $("#s-examples").hidden = !state.works.some(w => w.example);
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  $("#s-install-note").textContent = standalone ? "Gallery Log is installed on this device." : inFrame ? "You’re looking at a preview inside another page. Install from the app’s own web address." : "";
+  let line = "Photos are stored on this device only, inside Gallery Log. Save a backup now and then so you don’t lose them if you delete the app.";
+  try { if (navigator.storage?.estimate) { const { usage } = await navigator.storage.estimate(); if (usage) line = plural(state.works.length, "artwork uses", "artworks use") + " about " + (usage / 1048576).toFixed(1) + " MB on this device. " + line.slice(line.indexOf("Save")); } } catch (e) {}
+  $("#s-storage").textContent = line;
+  openSheet("#sheet-settings");
+});
+$("#s-export").addEventListener("click", async () => {
+  if (!state.works.length) { toast("Nothing to back up yet."); return; }
+  toast("Preparing backup…", 8000);
+  try {
+    const works = [];
+    for (const w of state.works) { const { full, thumb, ...rest } = w; works.push({ ...rest, image: await blobToDataURL(full) }); }
+    const blob = new Blob([JSON.stringify({ app: "gallery-log", version: 1, exported: new Date().toISOString(), works })], { type: "application/json" });
+    $("#toast").hidden = true;
+    await giveFile(blob, "gallery-log-backup-" + today() + ".json", "Gallery Log backup");
+  } catch (e) { toast("Couldn’t make the backup file."); }
+});
+$("#s-import").addEventListener("change", async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.app !== "gallery-log" || !Array.isArray(data.works)) throw new Error("bad");
+    toast("Restoring…", 20000);
+    let n = 0;
+    for (const r of data.works) {
+      if (!r.image) continue;
+      const full = dataURLToBlob(r.image); const thumb = await scaleTo(await loadImage(full), 640, 0.8);
+      const { image, ...rest } = r; const w = { ...rest, id: rest.id || uid(), full, thumb };
+      await dbPut(w); dropUrls(w.id);
+      state.works = state.works.filter(x => x.id !== w.id); state.works.push(w); n++;
+    }
+    refresh(); closeSheet("#sheet-settings"); toast("Restored " + plural(n, "artwork", "artworks"));
+  } catch (err) { toast("That file isn’t a Gallery Log backup.", 3600); }
+});
+async function removeExamples() {
+  for (const w of state.works.filter(w => w.example)) { try { await dbDel(w.id); } catch (e) {} dropUrls(w.id); }
+  state.works = state.works.filter(w => !w.example);
+  $("#s-examples").hidden = true; refresh(); toast("Examples removed");
+}
+$("#s-remove-examples").addEventListener("click", () => { removeExamples(); closeSheet("#sheet-settings"); });
+
+/* ---------- header controls ---------- */
+document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+  state.view = b.dataset.view;
+  document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false"));
+  try { localStorage.setItem("gl-view", state.view); } catch (e) {}
+  render();
+}));
+$("#search").addEventListener("input", e => { state.q = e.target.value; render(); });
+$("#fab").addEventListener("click", () => openForm());
+
+/* ---------- example artworks, painted on canvas ---------- */
+function paintExample(kind) {
+  const W = 900, H = 1125, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  const wall = { grid: "#ECEBE6", fields: "#E6E6E2", circles: "#F0EEEA", harbour: "#3E4F4A", night: "#5A2F2C" }[kind];
+  x.fillStyle = wall; x.fillRect(0, 0, W, H);
+  const lg = x.createLinearGradient(0, 0, 0, H); lg.addColorStop(0, "rgba(255,255,255,.10)"); lg.addColorStop(1, "rgba(0,0,0,.18)"); x.fillStyle = lg; x.fillRect(0, 0, W, H);
+  const fx = 140, fy = 150, fw = W - 280, fh = H - 300;
+  x.save(); x.shadowColor = "rgba(0,0,0,.35)"; x.shadowBlur = 40; x.shadowOffsetY = 18;
+  x.fillStyle = (kind === "harbour" || kind === "night") ? "#8C6A2F" : "#1C1C1C"; x.fillRect(fx, fy, fw, fh); x.restore();
+  const b = (kind === "harbour" || kind === "night") ? 34 : 14;
+  if (b > 20) { const g = x.createLinearGradient(fx, fy, fx + fw, fy + fh); g.addColorStop(0, "#C9A456"); g.addColorStop(.5, "#8A6627"); g.addColorStop(1, "#C9A456"); x.fillStyle = g; x.fillRect(fx, fy, fw, fh); }
+  const px = fx + b, py = fy + b, pw = fw - 2 * b, ph = fh - 2 * b;
+  x.save(); x.beginPath(); x.rect(px, py, pw, ph); x.clip();
+  let seed = kind.length * 99;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  if (kind === "grid") {
+    x.fillStyle = "#F4F1E8"; x.fillRect(px, py, pw, ph);
+    const blocks = [[0, 0, .62, .58, "#C8251E"], [.78, .74, .22, .26, "#1E3F96"], [0, .78, .18, .22, "#F1C318"], [.62, 0, .38, .16, "#F4F1E8"]];
+    for (const [a, bb, cw, chh, col] of blocks) { x.fillStyle = col; x.fillRect(px + a * pw, py + bb * ph, cw * pw, chh * ph); }
+    x.fillStyle = "#111"; const t = 14;
+    for (const v of [.62, .18, .78]) x.fillRect(px + v * pw - t / 2, py, t, ph);
+    for (const v of [.58, .78, .16, .74]) x.fillRect(px, py + v * ph - t / 2, pw, t);
+  } else if (kind === "fields") {
+    x.fillStyle = "#6E1E16"; x.fillRect(px, py, pw, ph);
+    const soft = (yy, hh, col) => { for (let i = 0; i < 18; i++) { x.globalAlpha = .07; x.fillStyle = col; const d = i * 2.2; x.fillRect(px + 30 + d, py + yy + d, pw - 60 - 2 * d, hh - 2 * d); } x.globalAlpha = 1; };
+    soft(30, ph * .55, "#E07A2A"); soft(ph * .62, ph * .34, "#2A0E0B");
+  } else if (kind === "circles") {
+    x.fillStyle = "#EDE6D6"; x.fillRect(px, py, pw, ph);
+    const cols = ["#E2543E", "#1F4E8C", "#F2B632", "#2E8B6E", "#111111", "#C04B8F", "#3C9CD7"];
+    for (let i = 0; i < 7; i++) { x.globalAlpha = .82; x.fillStyle = cols[i]; x.beginPath(); x.arc(px + pw * (.18 + rnd() * .64), py + ph * (.15 + rnd() * .7), 50 + rnd() * 110, 0, Math.PI * 2); x.fill(); }
+    x.globalAlpha = 1;
+  } else if (kind === "harbour") {
+    const sky = x.createLinearGradient(0, py, 0, py + ph * .55); sky.addColorStop(0, "#3B4B7A"); sky.addColorStop(.6, "#D9825B"); sky.addColorStop(1, "#F3C27A"); x.fillStyle = sky; x.fillRect(px, py, pw, ph * .55);
+    x.fillStyle = "#F7D99A"; x.beginPath(); x.arc(px + pw * .62, py + ph * .5, 46, 0, Math.PI * 2); x.fill();
+    for (let i = 0; i < 40; i++) { const yy = py + ph * .55 + i * (ph * .45 / 40); x.fillStyle = `hsl(${210 + rnd() * 20},${30 + rnd() * 20}%,${18 + rnd() * 22}%)`; x.fillRect(px, yy, pw, ph * .45 / 40 + 1); x.fillStyle = "rgba(247,217,154,.5)"; x.fillRect(px + pw * .62 - 40 + rnd() * 20, yy, 40 + rnd() * 40, 3); }
+    x.fillStyle = "#1B1A22"; for (const [m, hgt] of [[.2, .22], [.32, .3], [.8, .18]]) { x.fillRect(px + pw * m, py + ph * (.55 - hgt), 5, ph * hgt); x.beginPath(); x.moveTo(px + pw * m - 50, py + ph * .55); x.lineTo(px + pw * m + 60, py + ph * .55); x.lineTo(px + pw * m + 40, py + ph * .58); x.lineTo(px + pw * m - 30, py + ph * .58); x.fill(); }
+  } else {
+    x.fillStyle = "#0E1B33"; x.fillRect(px, py, pw, ph);
+    for (let i = 0; i < 260; i++) { x.globalAlpha = .55; x.fillStyle = ["#2D4C86", "#4B6FB0", "#1C2F57"][i % 3]; x.beginPath(); x.ellipse(px + rnd() * pw, py + rnd() * ph * .6, 18, 6, rnd() * Math.PI, 0, Math.PI * 2); x.fill(); }
+    x.globalAlpha = 1; x.fillStyle = "#F6E27A"; for (let i = 0; i < 9; i++) { x.beginPath(); x.arc(px + rnd() * pw, py + rnd() * ph * .45, 6 + rnd() * 10, 0, Math.PI * 2); x.fill(); }
+    x.fillStyle = "#13261C"; for (let i = 0; i < 120; i++) { x.beginPath(); x.ellipse(px + rnd() * pw, py + ph * (.62 + rnd() * .4), 30 + rnd() * 40, 14, rnd() * 3, 0, Math.PI * 2); x.fill(); }
+    x.fillStyle = "#E7EEF5"; for (let i = 0; i < 26; i++) { x.beginPath(); x.arc(px + rnd() * pw, py + ph * (.66 + rnd() * .3), 5 + rnd() * 5, 0, Math.PI * 2); x.fill(); }
+  }
+  x.restore();
+  return new Promise(r => c.toBlob(r, "image/jpeg", .88));
+}
+async function seedExamples() {
+  const list = [
+    { kind: "grid", artist: "Anna Brink", title: "Composition in Three Colours", year: "1931", medium: "Oil on canvas", museum: "Stedelijk Museum", city: "Amsterdam", visitDate: "2026-09-13", description: "Second floor, next to the window. The black lines are thicker and less even than they look in books." },
+    { kind: "fields", artist: "Daniel Ash", title: "Red over Umber", year: "1958", medium: "Oil on canvas", museum: "Stedelijk Museum", city: "Amsterdam", visitDate: "2026-09-13", description: "Huge. Stand close and the edges of the orange field seem to move." },
+    { kind: "circles", artist: "Lotte Kramer", title: "Seven Circles", year: "1969", medium: "Acrylic on linen", museum: "Stedelijk Museum", city: "Amsterdam", visitDate: "2025-04-02", description: "From the spring visit. Part of a series of twelve; only this one was on show." },
+    { kind: "harbour", artist: "Émile Varin", title: "Harbour at Dusk", year: "1887", medium: "Oil on canvas", museum: "Musée d’Orsay", city: "Paris", visitDate: "2026-06-21", description: "Room 32. The audio guide says he painted it from a hotel balcony over three evenings." },
+    { kind: "night", artist: "Claire Delorme", title: "Night Garden", year: "1892", medium: "Oil on canvas", museum: "Musée d’Orsay", city: "Paris", visitDate: "2026-06-21", description: "Small and dark, easy to walk past. The white flowers almost glow." }
+  ];
+  let n = 0;
+  for (const { kind, ...f } of list) {
+    const blob = await paintExample(kind);
+    const p = await processFile(blob);
+    const w = { id: "example-" + kind, ...f, ...p, example: true, created: Date.now() - 1e6 + n++ };
+    await dbPut(w); state.works.push(w);
+  }
+}
+
+/* ---------- start ---------- */
+async function start() {
+  try { const v = localStorage.getItem("gl-view"); if (v) { state.view = v; document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-selected", x.dataset.view === v ? "true" : "false")); } } catch (e) {}
+  try { state.db = await openDB(); } catch (e) { state.db = null; }
+  try { state.works = await dbAll(); } catch (e) { state.works = []; }
+  if (!state.works.length && !(await metaGet("seeded"))) {
+    try { await seedExamples(); await metaSet("seeded", true); } catch (e) {}
+  }
+  refresh();
+  try { navigator.storage?.persist?.(); } catch (e) {}
+  findClaudeReader().then(r => { claudeReader = r; if (!$("#sheet-form").hidden) $("#f-lang-wrap").hidden = !!r; });
+  if ("serviceWorker" in navigator && !inFrame && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+start();
+})();
+</script>
+</body>
+</html>
