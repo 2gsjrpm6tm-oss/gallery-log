@@ -591,11 +591,6 @@ async function openForm(w) {
     F("previews").append(h("img", { src: url(w, "thumb"), alt: "" }));
     F("artist").value = w.artist || ""; F("name").value = w.title || ""; F("year").value = w.year || ""; F("medium").value = w.medium || "";
     F("desc").value = w.description || ""; F("museum").value = w.museum || ""; F("city").value = w.city || ""; F("date").value = w.visitDate || "";
-  } else {
-    const last = (await metaGet("lastVisit")) || {};
-    F("museum").value = last.date === today() ? last.museum || "" : "";
-    F("city").value = last.date === today() ? last.city || "" : "";
-    F("date").value = today();
   }
   openSheet("#sheet-form");
 }
@@ -628,7 +623,6 @@ $("#form").addEventListener("submit", async e => {
   } catch (err) {
     F("error").textContent = "Couldn’t save. Your iPhone may be low on storage."; F("error").hidden = false; return;
   }
-  metaSet("lastVisit", { museum: v.museum, city: v.city, date: v.visitDate });
   const wasEditing = state.editing;
   closeSheet("#sheet-form"); refresh();
   if (wasEditing) openDetail(wasEditing);
@@ -668,13 +662,12 @@ async function readWithTesseract(blob, lang, progress) {
 }
 async function readWithClaude(blob) {
   const prompt = `This photo shows a museum wall label: the text plaque that hangs next to an artwork. Read it and reply with JSON only, no other text, in this shape:
-{"artist":"","title":"","year":"","medium":"","description":"","museum":"","city":"","text":""}
+{"artist":"","title":"","year":"","medium":"","description":"","text":""}
 - artist: the artist's name only, without nationality or life dates. Several artists: join with " and ". Unknown or workshop: as written.
 - title: the artwork's title, as written (keep its language).
 - year: the artwork's date as written, e.g. "1889", "c. 1650", "1503–1506".
 - medium: the materials as written, e.g. "Oil on canvas".
 - description: the label's explanatory paragraph(s), word for word, paragraphs separated by \\n\\n. Leave out credit lines (gift of, purchased, inventory numbers).
-- museum, city: only if the label itself names them, otherwise "".
 - text: every piece of text on the label, line breaks as \\n.
 Use "" for anything that is not on the label. If the photo shows no label text, return all fields as "".`;
   return claudeReader.json(prompt, { images: [blob], modelTier: "quick" });
@@ -724,7 +717,7 @@ function parseLabel(raw) {
   return out;
 }
 
-const scanFields = { artist: "artist", title: "name", year: "year", medium: "medium", description: "desc", museum: "museum", city: "city" };
+const scanFields = { artist: "artist", title: "name", year: "year", medium: "medium", description: "desc" };
 const fieldNames = { artist: "artist", title: "title", year: "date", medium: "medium", description: "description", museum: "museum", city: "city" };
 function applyScan(found) {
   const filled = [];
@@ -732,7 +725,6 @@ function applyScan(found) {
   for (const [k, id] of Object.entries(scanFields)) {
     const v = (found[k] || "").toString().trim(); if (!v) continue;
     const el = F(id);
-    if ((k === "museum" || k === "city") && el.value.trim()) continue;
     if (k === "description" && el.value.trim() && el.value.trim() !== v) el.value = el.value.trim() + "\n\n" + v; else el.value = v;
     el.closest(".field").classList.add("filled"); filled.push(fieldNames[k]);
   }
@@ -779,7 +771,6 @@ const WD = "https://www.wikidata.org/w/api.php";
 const LANGS = [...new Set(["en", (navigator.language || "en").slice(0, 2).toLowerCase(), "nl", "fr", "de", "es", "it"])];
 const ART_TYPES = new Set(["Q3305213", "Q860861", "Q93184", "Q838948", "Q11060274", "Q125191", "Q4502142", "Q15711026", "Q179700", "Q133067", "Q79218", "Q1278452", "Q18761202", "Q22669139", "Q2647254", "Q1153484"]);
 const SURFACE = "Q861259";
-const CITY_TYPES = new Set(["Q515", "Q1637706", "Q5119", "Q200250", "Q1549591", "Q174844", "Q2264924", "Q1093829", "Q3957", "Q484170", "Q2039348", "Q42744322", "Q747074", "Q2074737", "Q1187811", "Q22865", "Q1066984", "Q15284", "Q7930989"]);
 async function wd(params, tries = 2) {
   const r = await fetch(WD + "?" + new URLSearchParams({ ...params, format: "json", origin: "*" }));
   if (r.status === 429 && tries > 0) { await new Promise(res => setTimeout(res, 3000)); return wd(params, tries - 1); }
@@ -852,24 +843,10 @@ async function findArtworks(v) {
   }).filter(c => c.title && c.score > 0.8).sort((a, b) => b.score - a.score).slice(0, 6);
 }
 async function detailsFor(c) {
-  const extra = { description: "", city: "" };
+  const extra = { description: "" };
   const jobs = [];
   if (c.wiki) jobs.push(fetch("https://" + c.wiki[0] + ".wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(c.wiki[1].replace(/ /g, "_")))
     .then(r => r.ok ? r.json() : null).then(j => { if (j?.extract) extra.description = j.extract; }).catch(() => {}));
-  if (c.museumId) jobs.push((async () => {
-    // Walk "located in" (P131) upwards from the museum until we reach a city, e.g. Westminster -> Greater London = London.
-    const m = await wd({ action: "wbgetentities", ids: c.museumId, props: "claims" });
-    let id = claimIds(m.entities?.[c.museumId], "P131")[0]; const chain = [];
-    for (let step = 0; id && step < 3; step++) {
-      if (id === "Q23306" || id === "Q84") { extra.city = "London"; return; }
-      const r = await wd({ action: "wbgetentities", ids: id, props: "labels|claims", languages: LANGS.join("|") });
-      const ent = r.entities?.[id]; chain.push(ent);
-      id = claimIds(ent, "P131")[0];
-    }
-    if (id === "Q23306" || id === "Q84") { extra.city = "London"; return; }
-    const city = chain.find(ent => claimIds(ent, "P31").some(x => CITY_TYPES.has(x))) || chain[0];
-    extra.city = label(city);
-  })().catch(() => {}));
   await Promise.all(jobs);
   return extra;
 }
@@ -897,7 +874,7 @@ async function useMatch(e) {
   const c = lookup.matches[lookup.i];
   e.target.disabled = true; e.target.textContent = "Getting details…";
   const extra = await detailsFor(c);
-  const filled = applyScan({ artist: c.artist, title: c.title, year: c.year, medium: c.medium, description: extra.description, museum: c.museum, city: extra.city });
+  const filled = applyScan({ artist: c.artist, title: c.title, year: c.year, medium: c.medium, description: extra.description });
   lookupBox(h("p", { class: "scan-status" }, filled.length ? "Filled in " + listWords(filled) + " from Wikidata and Wikipedia. Check them before saving." : "That match had no extra details to add."));
 }
 $("#f-lookup-btn").addEventListener("click", async () => {
