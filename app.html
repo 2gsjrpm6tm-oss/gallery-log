@@ -19,6 +19,8 @@
   --shadow: 0 1px 2px rgba(20,30,25,.08), 0 6px 18px rgba(20,30,25,.08);
   --f-display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
   --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --warn-soft: #FBF0D9;
+  --warn-line: #EBD39E;
   --r: 10px;
   --text-inset: 6px; /* optical nudge: loose text sits just inside the box edges, so it reads as aligned with them */
 }
@@ -27,6 +29,7 @@
     --bg: #101412; --surface: #19201D; --ink: #E7ECE9; --muted: #98A59F; --line: #2A3430;
     --accent: #74C4AB; --accent-ink: #0C1A15; --accent-soft: #1D3530; --danger: #F2B8B5; --mat: #222B27;
     --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.3);
+    --warn-soft: #3A3020; --warn-line: #5C4A26;
     color-scheme: dark;
   }
 }
@@ -34,7 +37,8 @@
   --bg: #101412; --surface: #19201D; --ink: #E7ECE9; --muted: #98A59F; --line: #2A3430;
   --accent: #74C4AB; --accent-ink: #0C1A15; --accent-soft: #1D3530; --danger: #F2B8B5; --mat: #222B27;
   --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.3);
-  color-scheme: dark;
+  --warn-soft: #3A3020; --warn-line: #5C4A26;
+    color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { background: var(--bg); overscroll-behavior: none; }
@@ -67,6 +71,8 @@ button { cursor: pointer; }
 main .inner { padding-block: 18px 120px; display: flex; flex-direction: column; gap: 30px; }
 .banner { background: var(--accent-soft); border-radius: var(--r); padding: 10px 14px; font-size: .9rem; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .banner button { margin-left: auto; }
+.banner.backup { background: var(--warn-soft); color: var(--ink); border: 1px solid var(--warn-line); }
+.banner.backup span { flex: 1 1 200px; }
 .group { display: flex; flex-direction: column; gap: 12px; }
 .ghead { display: flex; flex-direction: column; gap: 2px; }
 .ghead h2 { margin: 0; font-family: var(--f-display); font-weight: 700; font-size: 1.25rem; letter-spacing: -.01em; text-wrap: balance; }
@@ -491,17 +497,17 @@ async function giveFile(blob, name, title) {
   const file = new File([blob], name, { type: blob.type });
   const dl = inFrame && window.claude?.use ? await claude.use("downloads").catch(() => null) : null;
   if (dl) {
-    try { await dl.save({ filename: name, data: blob }); toast("Saved"); }
-    catch (e) { if (e?.code !== "declined") toast("This view can’t save files. Open the installed app to save.", 3600); }
-    return;
+    try { await dl.save({ filename: name, data: blob }); toast("Saved"); return true; }
+    catch (e) { if (e?.code !== "declined") toast("This view can’t save files. Open the installed app to save.", 3600); return false; }
   }
   if (navigator.canShare && navigator.share) {
-    try { if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title }); return; } }
-    catch (e) { if (e && e.name === "AbortError") return; }
+    try { if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title }); return true; } }
+    catch (e) { if (e && e.name === "AbortError") return false; }
   }
   const a = h("a", { href: URL.createObjectURL(file), download: name });
   document.body.append(a); a.click(); a.remove();
   toast(inFrame ? "This preview can’t save files. Open the installed app to save." : "Saved to Downloads.", 3600);
+  return !inFrame;
 }
 
 /* ---------- render ---------- */
@@ -526,10 +532,15 @@ function group(eyebrow, title, meta, works, titleOnly) {
     h("div", { class: "ghead" }, eyebrow ? h("span", { class: "eyebrow" }, eyebrow) : null, h("h2", {}, title), meta ? h("span", { class: "meta" }, meta) : null),
     h("div", { class: "grid" }, works.map(w => card(w, titleOnly))));
 }
+const notBackedUp = () => state.works.filter(w => !w.example && Math.max(w.created || 0, w.updated || 0) > (state.lastBackup || 0)).length;
 function render() {
   const list = $("#list"); list.replaceChildren();
   $("#count").textContent = state.works.length ? plural(state.works.length, "artwork", "artworks") : "";
   if (!state.db) list.append(h("div", { class: "banner" }, "This browser isn’t letting Gallery Log store photos, so new artworks disappear when you close it."));
+  const nb = notBackedUp();
+  if (nb) list.append(h("div", { class: "banner backup", role: "status" },
+    h("span", {}, (nb === 1 ? "1 artwork isn’t" : nb + " artworks aren’t") + " backed up yet. Your gallery is only stored on this phone."),
+    h("button", { class: "btn primary", type: "button", onclick: backupNow }, "Back up now")));
   const ex = state.works.filter(w => w.example).length;
   if (ex && !state.q) list.append(h("div", { class: "banner" }, "These " + ex + " artworks are examples. Add your own with the camera button.", h("button", { class: "btn", type: "button", onclick: removeExamples }, "Remove examples")));
   if (!state.works.length) {
@@ -1023,17 +1034,23 @@ $("#btn-settings").addEventListener("click", async () => {
   $("#s-storage").textContent = line;
   openSheet("#sheet-settings");
 });
-$("#s-export").addEventListener("click", async () => {
+async function backupNow() {
   if (!state.works.length) { toast("Nothing to back up yet."); return; }
+  const started = Date.now();
   toast("Preparing backup…", 8000);
   try {
     const works = [];
     for (const w of state.works) { const { full, thumb, orig, ...rest } = w; works.push({ ...rest, image: await blobToDataURL(full) }); }
     const blob = new Blob([JSON.stringify({ app: "gallery-log", version: 1, exported: new Date().toISOString(), works })], { type: "application/json" });
     $("#toast").hidden = true;
-    await giveFile(blob, "gallery-log-backup-" + today() + ".json", "Gallery Log backup");
+    if (await giveFile(blob, "gallery-log-backup-" + today() + ".json", "Gallery Log backup")) {
+      state.lastBackup = started; await metaSet("lastBackup", started);
+      try { localStorage.setItem("gl-last-backup", String(started)); } catch (_) {}
+      render(); toast("Backup saved");
+    }
   } catch (e) { toast("Couldn’t make the backup file."); }
-});
+}
+$("#s-export").addEventListener("click", backupNow);
 $("#s-import").addEventListener("change", async e => {
   const file = e.target.files[0]; e.target.value = ""; if (!file) return;
   try {
@@ -1137,6 +1154,8 @@ async function start() {
   try { const v = localStorage.getItem("gl-view"); if (v) { state.view = v; document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-selected", x.dataset.view === v ? "true" : "false")); } } catch (e) {}
   try { state.db = await openDB(); } catch (e) { state.db = null; }
   try { state.works = await dbAll(); } catch (e) { state.works = []; }
+  state.lastBackup = (await metaGet("lastBackup")) || 0;
+  try { state.lastBackup = Math.max(state.lastBackup, Number(localStorage.getItem("gl-last-backup")) || 0); } catch (_) {}
   if (!state.works.length && !(await metaGet("seeded"))) {
     try { await seedExamples(); await metaSet("seeded", true); } catch (e) {}
   }
