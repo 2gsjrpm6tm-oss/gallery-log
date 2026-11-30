@@ -84,11 +84,12 @@ main .inner { padding-block: 18px 120px; display: flex; flex-direction: column; 
 .ghead h2 { margin: 0; font-family: var(--f-display); font-weight: 700; font-size: 1.25rem; letter-spacing: -.01em; text-wrap: balance; }
 .ghead .meta { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
 .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; font-weight: 600; color: var(--accent); }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 12px; }
-@media (max-width: 420px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.card { border: 0; background: none; padding: 0; text-align: left; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.thumb { position: relative; aspect-ratio: 4 / 5; max-width: 100%; background: var(--mat); border-radius: 6px; overflow: hidden; box-shadow: var(--shadow); }
-.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s ease; }
+/* Masonry: each photo keeps its own proportions, cards flow down the columns. */
+.grid { columns: 170px; column-gap: 12px; }
+@media (max-width: 420px) { .grid { columns: 2; } }
+.card { border: 0; background: none; padding: 0; text-align: left; display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; break-inside: avoid; margin-bottom: 18px; }
+.thumb { position: relative; max-width: 100%; background: var(--mat); border-radius: 6px; overflow: hidden; box-shadow: var(--shadow); }
+.thumb img { width: 100%; height: auto; display: block; transition: transform .25s ease; }
 .card:hover .thumb img { transform: scale(1.03); }
 .tag { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.62); color: #fff; font-size: .66rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; }
 .label { display: flex; flex-direction: column; min-width: 0; font-size: .85rem; line-height: 1.3; }
