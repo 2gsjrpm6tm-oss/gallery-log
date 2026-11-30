@@ -20,7 +20,7 @@
   --f-display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
   --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --r: 10px;
-  --text-inset: 19px; /* border + padding of the wall-label box, so loose text lines up with the text inside it */
+  --text-inset: 6px; /* optical nudge: loose text sits just inside the box edges, so it reads as aligned with them */
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -107,7 +107,7 @@ main .inner { padding-block: 18px 120px; display: flex; flex-direction: column; 
 
 .viewer { background: var(--mat); border-radius: var(--r); display: grid; place-items: center; padding: 14px; }
 .viewer img { max-height: 62vh; width: auto; border-radius: 0; box-shadow: var(--shadow); }
-.wall-label { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px calc(var(--text-inset) - 1px); display: flex; flex-direction: column; gap: 3px; }
+.wall-label { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; display: flex; flex-direction: column; gap: 3px; }
 .wall-label .artist { font-weight: 600; font-size: 1.05rem; }
 .wall-label .title { font-style: italic; font-size: 1.05rem; }
 .wall-label .medium { color: var(--muted); font-size: .9rem; }
