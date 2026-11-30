@@ -1,6 +1,5 @@
 """Builds docs/ (the installable iPhone web app) from app.html."""
 from pathlib import Path
-from PIL import Image, ImageDraw
 root = Path(__file__).parent
 src = (root / "app.html").read_text()
 head, body = src.split("<!--BODY-->", 1)
@@ -30,16 +29,5 @@ docs = root / "docs"; (docs / "icons").mkdir(parents=True, exist_ok=True)
 (docs / "index.html").write_text(page)
 (docs / ".nojekyll").write_text("")
 
-def icon(size, path):
-    s = 4; S = size * s
-    im = Image.new("RGB", (S, S), "#1E5A4C"); d = ImageDraw.Draw(im)
-    m = int(S * .22); w = int(S * .045)
-    d.rectangle([m, m, S - m, S - m], outline="#F1F3F1", width=w)
-    i = m + int(S * .09)
-    d.rectangle([i, i, S - i, S - i], fill="#2F7564")
-    d.polygon([(i, S - i), (int(S*.42), int(S*.5)), (int(S*.55), int(S*.63)), (int(S*.63), int(S*.55)), (S - i, S - i)], fill="#F1F3F1")
-    r = int(S * .05); cx, cy = int(S * .62), int(S * .38)
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill="#F2C14E")
-    im.resize((size, size), Image.LANCZOS).save(path)
-for n in (180, 192, 512): icon(n, docs / "icons" / f"icon-{n}.png")
+# App icons are made from design/logo.svg with make-icons.js (node make-icons.js).
 print("built", docs)
