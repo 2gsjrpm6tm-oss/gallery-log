@@ -120,6 +120,23 @@ main .inner { padding-block: 18px 120px; display: flex; flex-direction: column; 
 .notes { white-space: pre-wrap; max-width: 65ch; margin: 0; padding-inline: var(--text-inset); }
 .place { display: flex; flex-direction: column; gap: 2px; font-size: .92rem; padding-inline: var(--text-inset); }
 .place .meta { color: var(--muted); }
+.visit-row { display: flex; flex-direction: column; gap: 2px; text-align: left; border: 0; background: none; padding: 8px var(--text-inset); margin-inline: calc(-1 * var(--text-inset)); border-radius: 8px; color: var(--ink); font-size: .92rem; }
+.visits.multi .visit-row.sel { background: var(--accent-soft); }
+.visit-row .meta { color: var(--muted); }
+.visit-row .main-mark { font-size: .74rem; font-weight: 600; color: var(--accent); }
+.photos { display: flex; gap: 8px; overflow-x: auto; padding: 2px; }
+.photos button { flex: none; border: 2px solid transparent; border-radius: 6px; padding: 0; background: var(--mat); width: 56px; height: 56px; overflow: hidden; }
+.photos button img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photos button[aria-pressed="true"] { border-color: var(--accent); }
+.photo-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.photo-bar .btn { padding: 6px 12px; font-size: .84rem; }
+.photo-bar .is-main { font-size: .84rem; color: var(--muted); }
+.seen-badge { position: absolute; right: 6px; top: 6px; background: rgba(0,0,0,.62); color: #fff; font-size: .66rem; font-weight: 600; letter-spacing: .04em; padding: 2px 7px; border-radius: 999px; }
+.wall-label .coll { color: var(--muted); font-size: .84rem; margin-top: 6px; }
+.dialog-back { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.45); display: grid; place-items: center; padding: 20px max(16px, env(safe-area-inset-left, 0px)); }
+.dialog { background: var(--surface); color: var(--ink); border-radius: 14px; padding: 20px; max-width: 420px; width: 100%; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.dialog h3 { margin: 0; font-family: var(--f-display); font-size: 1.15rem; }
+.dialog p { margin: 0; color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
 .confirm span { flex: 1 1 100%; }
@@ -268,17 +285,21 @@ select.lang { border: 1px solid var(--line); background: var(--surface); border-
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>
       </button>
     </div>
+    <div class="photo-bar" id="d-photobar" hidden>
+      <div class="photos" id="d-photos" role="group" aria-label="Photos of this artwork"></div>
+      <button class="btn" type="button" id="d-setmain">Use as main photo</button>
+      <span class="is-main" id="d-ismain">Main photo</span>
+    </div>
     <div class="wall-label">
       <span class="artist" id="d-artist"></span>
       <span><span class="title" id="d-title"></span><span id="d-year"></span></span>
       <span class="medium" id="d-medium"></span>
+      <span class="coll" id="d-coll" hidden></span>
     </div>
     <p class="notes" id="d-notes"></p>
     <div class="place">
-      <span class="eyebrow">Seen at</span>
-      <strong id="d-museum"></strong>
-      <span class="meta" id="d-when"></span>
-      <span class="temp-tag" id="d-temp" hidden>Temporary exhibition</span>
+      <span class="eyebrow" id="d-seen-h">Seen at</span>
+      <div class="visits" id="d-visits"></div>
     </div>
     <section class="more" id="d-more" hidden aria-labelledby="d-more-h">
       <h3 id="d-more-h"></h3>
@@ -292,8 +313,9 @@ select.lang { border: 1px solid var(--line); background: var(--surface); border-
       <button class="btn danger" type="button" id="d-delete">Delete</button>
     </div>
     <div class="confirm" id="d-confirm" hidden>
-      <span>Delete this artwork and its photo from Gallery Log?</span>
+      <span id="d-confirm-text">Delete this artwork and its photo from Gallery Log?</span>
       <button class="btn danger solid" type="button" id="d-really">Delete</button>
+      <button class="btn danger" type="button" id="d-really-visit" hidden>Only this visit</button>
       <button class="btn" type="button" id="d-cancel">Keep it</button>
     </div>
   </div></div>
@@ -345,6 +367,7 @@ select.lang { border: 1px solid var(--line); background: var(--surface); border-
         <div class="field"><label for="f-name">Title</label><input id="f-name" autocomplete="off" placeholder="e.g. The Cradle"></div>
         <div class="field"><label for="f-year">Year</label><input id="f-year" autocomplete="off" placeholder="e.g. 1872 or c. 1500"></div>
         <div class="field"><label for="f-medium">Medium</label><input id="f-medium" autocomplete="off" placeholder="e.g. Oil on canvas"></div>
+        <div class="field full"><label for="f-collection">Collection (optional)</label><input id="f-collection" autocomplete="off" placeholder="Who owns it, e.g. The National Gallery, London"></div>
         <div class="field full"><label for="f-desc">Description and notes</label><textarea id="f-desc" placeholder="What caught your eye, what the guide said, where it hung…"></textarea></div>
       </div>
 
@@ -377,7 +400,7 @@ select.lang { border: 1px solid var(--line); background: var(--surface); border-
     <canvas id="c-loupe" class="loupe" width="240" height="240" hidden></canvas>
   </div>
   <div class="crop-foot gutter">
-    <p>Drag the four corners to the outside corners of the frame. The photo is straightened to fit.</p>
+    <p>Drag the corners to the outside corners of the frame. Drag inside the box to move it.</p>
     <div class="actions">
       <button class="btn" type="button" id="c-auto">Find frame again</button>
       <button class="btn" type="button" id="c-whole">Whole photo</button>
@@ -473,12 +496,32 @@ function h(tag, attrs, ...kids) {
   for (const k of kids.flat()) if (k != null && k !== false) el.append(k);
   return el;
 }
-function url(w, kind) {
-  const key = w.id + ":" + kind;
-  if (!state.urls.has(key)) state.urls.set(key, URL.createObjectURL(w[kind] || w.full));
+/* An artwork holds the wall label; each time you saw it is a visit with its own place, date and photo.
+   The main photo is the one you picked, otherwise the most recent visit's. */
+const VISIT_KEYS = ["museum", "city", "visitDate", "temporary", "full", "thumb", "orig", "cutout"];
+function toVisit(src, added) {
+  return { vid: uid(), museum: src.museum || "", city: src.city || "", visitDate: src.visitDate || "", temporary: !!src.temporary,
+    full: src.full, thumb: src.thumb, orig: src.orig || src.full, cutout: !!(src.cutout || src.alpha), added: added || Date.now() };
+}
+function migrate(w) { // older artworks had one place and photo on the artwork itself
+  if (Array.isArray(w.visits) && w.visits.length) return false;
+  w.visits = [toVisit(w, w.created)];
+  for (const k of VISIT_KEYS) delete w[k]; delete w._r;
+  return true;
+}
+const byVisitRecent = (a, b) => (b.visitDate || "").localeCompare(a.visitDate || "") || (b.added || 0) - (a.added || 0);
+const visitsOf = w => w.visits.slice().sort(byVisitRecent);
+const mainV = w => w.visits.find(v => v.vid === w.mainVid) || visitsOf(w)[0];
+const visitOf = (w, vid) => w.visits.find(v => v.vid === vid) || mainV(w);
+const lastDate = w => visitsOf(w)[0]?.visitDate || "";
+function url(w, kind, v) {
+  v = v || mainV(w);
+  const key = v.vid + ":" + kind;
+  if (!state.urls.has(key)) state.urls.set(key, URL.createObjectURL(v[kind] || v.full));
   return state.urls.get(key);
 }
-function dropUrls(id) { for (const k of ["thumb", "full"]) { const key = id + ":" + k; if (state.urls.has(key)) { URL.revokeObjectURL(state.urls.get(key)); state.urls.delete(key); } } }
+function dropVisitUrls(vid) { for (const k of ["thumb", "full"]) { const key = vid + ":" + k; if (state.urls.has(key)) { URL.revokeObjectURL(state.urls.get(key)); state.urls.delete(key); } } }
+function dropUrls(w) { for (const v of (w?.visits || [])) dropVisitUrls(v.vid); }
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 function fmtDate(s, long) {
   if (!s) return "No date";
@@ -558,16 +601,18 @@ async function giveFile(blob, name, title) {
 function filtered() {
   const q = state.q.trim().toLowerCase();
   if (!q) return state.works;
-  return state.works.filter(w => [w.title, w.artist, w.year, w.medium, w.description, w.museum, w.city].join(" ").toLowerCase().includes(q));
+  return state.works.filter(w => [w.title, w.artist, w.year, w.medium, w.description, w.collection, ...w.visits.flatMap(v => [v.museum, v.city])].join(" ").toLowerCase().includes(q));
 }
-const byRecent = (a, b) => (b.visitDate || "").localeCompare(a.visitDate || "") || (b.created || 0) - (a.created || 0);
-const museumOf = w => (w.museum || "").trim() || "Unknown location";
+const byRecent = (a, b) => lastDate(b).localeCompare(lastDate(a)) || (b.created || 0) - (a.created || 0);
+const museumOf = v => (v.museum || "").trim() || "Unknown location";
 const artistOf = w => (w.artist || "").trim() || "Unknown artist";
 const artistKey = w => artistOf(w).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
 
 function card(w, inStrip) {
+  const mv = mainV(w), n = w.visits.length;
   return h("button", { class: "card", type: "button", onclick: () => openDetail(w.id) },
-    h("div", { class: w.cutout ? "thumb cutout" : "thumb" }, h("img", { src: url(w, "thumb"), alt: (w.title || "Untitled") + (w.artist ? " by " + w.artist : ""), loading: "lazy", decoding: "async" }), w.example ? h("span", { class: "tag" }, "Example") : null),
+    h("div", { class: mv.cutout ? "thumb cutout" : "thumb" }, h("img", { src: url(w, "thumb"), alt: (w.title || "Untitled") + (w.artist ? " by " + w.artist : ""), loading: "lazy", decoding: "async" }),
+      w.example ? h("span", { class: "tag" }, "Example") : null, n > 1 ? h("span", { class: "seen-badge" }, "Seen " + n + "×") : null),
     inStrip ? h("div", { class: "label" }, h("span", { class: "t lead" }, w.title || "Untitled"), w.year ? h("span", { class: "y" }, w.year) : null)
             : h("div", { class: "label" }, h("span", { class: "a" }, w.artist || "Unknown artist"), h("span", { class: "t" }, w.title || "Untitled")));
 }
@@ -584,13 +629,13 @@ function masonry(works, titleOnly) {
   for (const w of works) {
     const i = heights.indexOf(Math.min(...heights));
     cols[i].append(card(w, titleOnly));
-    heights[i] += 1 / (w._r || 0.8) + 0.42;
+    heights[i] += 1 / (mainV(w)._r || 0.8) + 0.42;
   }
   return cols;
 }
 async function ensureRatios() {
-  await Promise.all(state.works.filter(w => !w._r && w.thumb).map(async w => {
-    try { const b = await loadImage(w.thumb); const [x, y] = dims(b); w._r = x && y ? x / y : 0.8; b.close?.(); } catch (e) { w._r = 0.8; }
+  await Promise.all(state.works.flatMap(w => w.visits).filter(v => !v._r && v.thumb).map(async v => {
+    try { const b = await loadImage(v.thumb); const [x, y] = dims(b); v._r = x && y ? x / y : 0.8; b.close?.(); } catch (e) { v._r = 0.8; }
   }));
 }
 let lastCols = 0;
@@ -616,11 +661,11 @@ function render() {
   if (state.view === "all") {
     list.append(group(null, state.q ? "Results" : "All artworks", plural(items.length, "artwork", "artworks"), items));
   } else if (state.view === "visits") {
-    const m = new Map();
-    for (const w of items) { const k = museumOf(w).toLowerCase() + "|" + (w.visitDate || ""); if (!m.has(k)) m.set(k, []); m.get(k).push(w); }
-    for (const ws of m.values()) {
-      const w = ws[0];
-      list.append(group(fmtDate(w.visitDate, true), museumOf(w), [w.city, plural(ws.length, "artwork", "artworks")].filter(Boolean).join(" · "), ws));
+    const m = new Map(); // one group per museum and date; an artwork seen on two visits shows in both
+    const pairs = items.flatMap(w => w.visits.map(v => ({ w, v }))).sort((a, b) => byVisitRecent(a.v, b.v));
+    for (const { w, v } of pairs) { const k = museumOf(v).toLowerCase() + "|" + (v.visitDate || ""); if (!m.has(k)) m.set(k, { v, ws: [] }); const g = m.get(k); if (!g.ws.includes(w)) g.ws.push(w); }
+    for (const { v, ws } of m.values()) {
+      list.append(group(fmtDate(v.visitDate, true), museumOf(v), [v.city, v.temporary ? "Temporary exhibition" : "", plural(ws.length, "artwork", "artworks")].filter(Boolean).join(" · "), ws));
     }
   } else if (state.view === "artists") {
     const m = new Map();
@@ -631,18 +676,17 @@ function render() {
     list.append(h("div", { class: "chips", role: "group", "aria-label": "Filter by artist" }, chip("", "All artists", items.length), groups.map(([k, ws]) => chip(k, artistOf(ws[0]), ws.length))));
     for (const [k, ws] of groups) {
       if (state.artist && state.artist !== k) continue;
-      const museums = new Set(ws.map(w => museumOf(w).toLowerCase())).size;
+      const museums = new Set(ws.flatMap(w => w.visits.map(v => museumOf(v).toLowerCase()))).size;
       list.append(group(null, artistOf(ws[0]), [plural(ws.length, "artwork", "artworks"), plural(museums, "museum", "museums")].join(" · "), ws, true));
     }
   } else {
     const m = new Map();
-    for (const w of items) { const k = museumOf(w).toLowerCase(); if (!m.has(k)) m.set(k, []); m.get(k).push(w); }
-    const groups = [...m.values()].sort((a, b) => museumOf(a[0]).localeCompare(museumOf(b[0])));
-    for (const ws of groups) {
-      const visits = new Set(ws.map(w => w.visitDate || "")).size;
-      const city = ws.find(w => w.city)?.city;
-      list.append(group(city || null, museumOf(ws[0]), [plural(visits, "visit", "visits"), plural(ws.length, "artwork", "artworks")].join(" · "), ws));
+    for (const w of items) for (const v of w.visits) {
+      const k = museumOf(v).toLowerCase(); if (!m.has(k)) m.set(k, { name: museumOf(v), city: "", dates: new Set(), ws: [] });
+      const g = m.get(k); g.dates.add(v.visitDate || ""); if (!g.city && v.city) g.city = v.city; if (!g.ws.includes(w)) g.ws.push(w);
     }
+    const groups = [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+    for (const g of groups) list.append(group(g.city || null, g.name, [plural(g.dates.size, "visit", "visits"), plural(g.ws.length, "artwork", "artworks")].join(" · "), g.ws));
   }
 }
 async function refresh() { await ensureRatios(); lastCols = colCount(); render(); }
@@ -664,12 +708,13 @@ document.querySelectorAll(".sheet").forEach(s => s.querySelectorAll("[data-close
 document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if (!$("#zoom").hidden) { closeZoom(); return; } const open = [...document.querySelectorAll(".sheet")].filter(s => !s.hidden).pop(); if (!open) return; if (open.id === "sheet-crop") finishCrop(null); else closeSheet("#" + open.id); });
 
 /* ---------- detail ---------- */
-function openDetail(id) {
+function openDetail(id, vid) {
   const w = state.works.find(x => x.id === id); if (!w) return;
+  if (state.current !== id) state.currentVid = null;
   state.current = id;
+  state.currentVid = visitOf(w, vid || state.currentVid).vid;
   $("#d-bar-title").textContent = w.title || "Untitled";
-  $("#d-img").src = url(w, "full");
-  $("#d-img").alt = (w.title || "Untitled") + (w.artist ? " by " + w.artist : "");
+  showVisit(w);
   $("#d-artist").textContent = w.artist || "Unknown artist";
   $("#d-title").textContent = w.title || "Untitled";
   $("#d-year").textContent = w.year ? ", " + w.year : "";
@@ -677,9 +722,7 @@ function openDetail(id) {
   $("#d-medium").hidden = !w.medium;
   $("#d-notes").textContent = w.description || "";
   $("#d-notes").hidden = !w.description;
-  $("#d-museum").textContent = museumOf(w);
-  $("#d-when").textContent = [w.city, fmtDate(w.visitDate, true)].filter(Boolean).join(" · ");
-  $("#d-temp").hidden = !w.temporary;
+  $("#d-coll").textContent = w.collection ? "Collection: " + w.collection : ""; $("#d-coll").hidden = !w.collection;
   $("#d-confirm").hidden = true;
   const others = w.artist?.trim() ? state.works.filter(x => x.id !== w.id && artistKey(x) === artistKey(w)).sort(byRecent) : [];
   $("#d-more").hidden = !others.length;
@@ -688,21 +731,59 @@ function openDetail(id) {
   $("#d-more-strip").scrollLeft = 0;
   if ($("#sheet-detail").hidden) openSheet("#sheet-detail"); else $("#sheet-detail").scrollTop = 0;
 }
-$("#d-edit").addEventListener("click", () => { const w = state.works.find(x => x.id === state.current); if (w) openForm(w); });
-$("#d-save").addEventListener("click", () => { const w = state.works.find(x => x.id === state.current); if (w) giveFile(w.full, safeName([w.artist, w.title].filter(Boolean).join(" - ")) + (w.full.type === "image/png" ? ".png" : ".jpg"), w.title || "Artwork"); });
-$("#d-delete").addEventListener("click", () => { $("#d-confirm").hidden = false; $("#d-really").focus(); });
+// Shows the selected visit's photo, the photo picker and the list of visits.
+function showVisit(w) {
+  const v = visitOf(w, state.currentVid), multi = w.visits.length > 1, main = mainV(w);
+  $("#d-img").src = url(w, "full", v);
+  $("#d-img").alt = (w.title || "Untitled") + (w.artist ? " by " + w.artist : "");
+  $("#d-photobar").hidden = !multi;
+  if (multi) {
+    $("#d-photos").replaceChildren(...visitsOf(w).map(x => h("button", { type: "button", "aria-pressed": x.vid === v.vid ? "true" : "false", "aria-label": "Photo from " + museumOf(x) + ", " + fmtDate(x.visitDate), onclick: () => { state.currentVid = x.vid; showVisit(w); } },
+      h("img", { src: url(w, "thumb", x), alt: "" }))));
+    $("#d-setmain").hidden = v.vid === main.vid; $("#d-ismain").hidden = v.vid !== main.vid;
+  }
+  $("#d-seen-h").textContent = multi ? "Seen " + w.visits.length + " times" : "Seen at";
+  $("#d-visits").className = "visits" + (multi ? " multi" : "");
+  $("#d-visits").replaceChildren(...visitsOf(w).map(x => h(multi ? "button" : "div", { class: "visit-row" + (x.vid === v.vid ? " sel" : ""), type: multi ? "button" : null, onclick: multi ? () => { state.currentVid = x.vid; showVisit(w); } : null },
+    h("strong", {}, museumOf(x)),
+    h("span", { class: "meta" }, [x.city, fmtDate(x.visitDate, true)].filter(Boolean).join(" · ")),
+    x.temporary ? h("span", { class: "temp-tag" }, "Temporary exhibition") : null,
+    multi && x.vid === main.vid ? h("span", { class: "main-mark" }, "Main photo") : null)));
+}
+$("#d-setmain").addEventListener("click", async () => {
+  const w = state.works.find(x => x.id === state.current); if (!w) return;
+  w.mainVid = state.currentVid; w.updated = Date.now();
+  try { await dbPut(w); } catch (e) {}
+  showVisit(w); refresh(); toast("Main photo changed");
+});
+$("#d-edit").addEventListener("click", () => { const w = state.works.find(x => x.id === state.current); if (w) openForm(w, state.currentVid); });
+$("#d-save").addEventListener("click", () => { const w = state.works.find(x => x.id === state.current); if (!w) return; const v = visitOf(w, state.currentVid); giveFile(v.full, safeName([w.artist, w.title].filter(Boolean).join(" - ")) + (v.full.type === "image/png" ? ".png" : ".jpg"), w.title || "Artwork"); });
+$("#d-delete").addEventListener("click", () => {
+  const w = state.works.find(x => x.id === state.current); const multi = w && w.visits.length > 1;
+  $("#d-confirm-text").textContent = multi ? "Delete the whole artwork with all " + w.visits.length + " visits and photos, or only the visit you’re looking at?" : "Delete this artwork and its photo from Gallery Log?";
+  $("#d-really").textContent = multi ? "Whole artwork" : "Delete";
+  $("#d-really-visit").hidden = !multi;
+  $("#d-confirm").hidden = false; $("#d-really").focus();
+});
 $("#d-cancel").addEventListener("click", () => { $("#d-confirm").hidden = true; });
 $("#d-really").addEventListener("click", async () => {
-  const id = state.current;
+  const id = state.current, w = state.works.find(x => x.id === id);
   try { await dbDel(id); } catch (e) { toast("Couldn’t delete it. Try again."); return; }
-  state.works = state.works.filter(w => w.id !== id); dropUrls(id);
+  state.works = state.works.filter(x => x.id !== id); dropUrls(w);
   closeSheet("#sheet-detail"); refresh(); toast("Deleted");
+});
+$("#d-really-visit").addEventListener("click", async () => {
+  const w = state.works.find(x => x.id === state.current); if (!w || w.visits.length < 2) return;
+  const vid = state.currentVid;
+  w.visits = w.visits.filter(v => v.vid !== vid); if (w.mainVid === vid) delete w.mainVid; w.updated = Date.now();
+  try { await dbPut(w); } catch (e) { toast("Couldn’t remove the visit. Try again."); return; }
+  dropVisitUrls(vid); state.currentVid = null; await refresh(); openDetail(w.id); toast("Visit removed");
 });
 
 /* ---------- form ---------- */
 const F = id => $("#f-" + id);
-async function openForm(w) {
-  state.editing = w ? w.id : null; state.pending = [];
+async function openForm(w, vid) {
+  state.editing = w ? w.id : null; state.editVid = w ? visitOf(w, vid).vid : null; state.pending = [];
   $("#form").reset(); F("error").hidden = true; F("photo-msg").hidden = true;
   scanStatus(""); $("#f-scan-raw").hidden = true; document.querySelectorAll(".field.filled").forEach(f => f.classList.remove("filled"));
   F("title").textContent = w ? "Edit artwork" : "Add artwork";
@@ -711,9 +792,11 @@ async function openForm(w) {
   F("hint").hidden = !!w;
   renderPreviews();
   if (w) {
-    F("temp-yes").checked = !!w.temporary; F("temp-no").checked = !w.temporary;
+    const v = visitOf(w, state.editVid);
+    F("temp-yes").checked = !!v.temporary; F("temp-no").checked = !v.temporary;
     F("artist").value = w.artist || ""; F("name").value = w.title || ""; F("year").value = w.year || ""; F("medium").value = w.medium || "";
-    F("desc").value = w.description || ""; F("museum").value = w.museum || ""; F("city").value = w.city || ""; F("date").value = w.visitDate || "";
+    F("collection").value = w.collection || "";
+    F("desc").value = w.description || ""; F("museum").value = v.museum || ""; F("city").value = v.city || ""; F("date").value = v.visitDate || "";
   }
   openSheet("#sheet-form");
 }
@@ -723,7 +806,7 @@ function renderPreviews() {
   const box = F("previews");
   const editing = state.editing && state.works.find(x => x.id === state.editing);
   const items = state.pending.length ? state.pending.map((p, i) => ({ src: (pvUrls.push(URL.createObjectURL(p.thumb)), pvUrls[pvUrls.length - 1]), cut: p.alpha, i }))
-    : editing ? [{ src: url(editing, "thumb"), cut: editing.cutout, i: -1 }] : [];
+    : editing ? [{ src: url(editing, "thumb", visitOf(editing, state.editVid)), cut: visitOf(editing, state.editVid).cutout, i: -1 }] : [];
   box.replaceChildren(...items.map(it => h("div", { class: "pv" },
     h("img", { src: it.src, alt: "", class: it.cut ? "cut" : null }),
     h("button", { class: "btn", type: "button", onclick: () => recrop(it.i) }, "Crop"))));
@@ -750,7 +833,8 @@ async function recrop(i) {
   if (state.busy) return;
   if (i < 0) {
     const w = state.works.find(x => x.id === state.editing); if (!w) return;
-    state.pending = [{ full: w.full, thumb: w.thumb, orig: w.orig || w.full, alpha: !!w.cutout }];
+    const v = visitOf(w, state.editVid);
+    state.pending = [{ full: v.full, thumb: v.thumb, orig: v.orig || v.full, alpha: !!v.cutout }];
     i = 0;
   }
   setBusy(true);
@@ -763,51 +847,19 @@ async function cropItem(p, title) {
   if (!quad) return;
   setBusy(true, "Cropping…");
   await new Promise(r => setTimeout(r, 30));
-  const out = warp(bmp, quad);
+  const out = cropRect(bmp, quad);
   Object.assign(p, await encodeImage(out, p.alpha));
   renderPreviews();
 }
 
 /* ---------- crop to painting ---------- */
 const crop = { bmp: null, quad: null, auto: null, resolve: null, drag: -1, view: null };
-const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-// Homography that maps the output rectangle (dst) back onto the photo (src).
-function solveH(src, dst) {
-  const A = [], B = [];
-  for (let i = 0; i < 4; i++) {
-    const [u, v] = dst[i], [x, y] = src[i];
-    A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]); B.push(x);
-    A.push([0, 0, 0, u, v, 1, -u * y, -v * y]); B.push(y);
-  }
-  for (let c = 0; c < 8; c++) {
-    let piv = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
-    [A[c], A[piv]] = [A[piv], A[c]]; [B[c], B[piv]] = [B[piv], B[c]];
-    for (let r = 0; r < 8; r++) { if (r === c) continue; const f = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; B[r] -= f * B[c]; }
-  }
-  return B.map((b, i) => b / A[i][i]);
-}
-function warp(bmp, q) {
-  const [SW, SH] = dims(bmp);
-  let W = Math.max(dist(q[0], q[1]), dist(q[3], q[2])), H = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
-  const k = Math.min(1, 2400 / Math.max(W, H)); W = Math.max(2, Math.round(W * k)); H = Math.max(2, Math.round(H * k));
-  const sc = document.createElement("canvas"); sc.width = SW; sc.height = SH;
-  const sx = sc.getContext("2d", { willReadFrequently: true }); sx.drawImage(bmp, 0, 0);
-  const sd = sx.getImageData(0, 0, SW, SH).data;
-  const [a, b, c, d, e, f, g, hh] = solveH(q, [[0, 0], [W, 0], [W, H], [0, H]]);
+// Crops an upright rectangle out of the photo (q = its four corners, clockwise from top-left).
+function cropRect(bmp, q) {
+  const x0 = q[0][0], y0 = q[0][1], w = Math.max(2, q[2][0] - x0), hh = Math.max(2, q[2][1] - y0);
+  const k = Math.min(1, 2400 / Math.max(w, hh)), W = Math.max(2, Math.round(w * k)), H = Math.max(2, Math.round(hh * k));
   const out = document.createElement("canvas"); out.width = W; out.height = H;
-  const ox = out.getContext("2d"); const od = ox.createImageData(W, H); const o = od.data;
-  for (let v = 0; v < H; v++) {
-    const vv = v + 0.5;
-    for (let u = 0; u < W; u++) {
-      const uu = u + 0.5, den = g * uu + hh * vv + 1;
-      let x = (a * uu + b * vv + c) / den - 0.5, y = (d * uu + e * vv + f) / den - 0.5;
-      x = x < 0 ? 0 : x > SW - 1.001 ? SW - 1.001 : x; y = y < 0 ? 0 : y > SH - 1.001 ? SH - 1.001 : y;
-      const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0;
-      const i00 = (y0 * SW + x0) * 4, i10 = i00 + 4, i01 = i00 + SW * 4, i11 = i01 + 4, j = (v * W + u) * 4;
-      for (let ch = 0; ch < 4; ch++) o[j + ch] = (sd[i00 + ch] * (1 - fx) + sd[i10 + ch] * fx) * (1 - fy) + (sd[i01 + ch] * (1 - fx) + sd[i11 + ch] * fx) * fy;
-    }
-  }
-  ox.putImageData(od, 0, 0);
+  out.getContext("2d").drawImage(bmp, x0, y0, w, hh, 0, 0, W, H);
   return out;
 }
 // Finds the framed painting: everything that clearly differs from the wall colour around the edges of the photo.
@@ -853,9 +905,12 @@ function detectQuad(bmp) {
   const q = [[best.tl[0] - pad, best.tl[1] - pad], [best.tr[0] + 1 + pad, best.tr[1] - pad], [best.br[0] + 1 + pad, best.br[1] + 1 + pad], [best.bl[0] - pad, best.bl[1] + 1 + pad]];
   return q.map(([x, y]) => [Math.min(IW, Math.max(0, x / k)), Math.min(IH, Math.max(0, y / k))]);
 }
+// The crop box always stays an upright rectangle: [x0, y0, x1, y1] as four corners.
+function rectQuad(x0, y0, x1, y1) { return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; }
+function toRect(q) { const xs = q.map(p => p[0]), ys = q.map(p => p[1]); return rectQuad(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)); }
 function openCrop(bmp, title) {
   return new Promise(res => {
-    crop.bmp = bmp; crop.auto = detectQuad(bmp); crop.quad = crop.auto.map(p => p.slice()); crop.resolve = res; crop.drag = -1;
+    crop.bmp = bmp; crop.auto = toRect(detectQuad(bmp)); crop.quad = crop.auto.map(p => p.slice()); crop.resolve = res; crop.drag = -1;
     $("#c-title").textContent = title;
     openSheet("#sheet-crop"); $("#c-done").focus({ preventScroll: true });
     requestAnimationFrame(cropLayout);
@@ -887,14 +942,16 @@ function drawCrop() {
   P.forEach(([px, py], i) => { x.beginPath(); x.arc(px, py, crop.drag === i ? 15 : 12, 0, Math.PI * 2); x.fillStyle = accent; x.fill(); x.lineWidth = 3; x.strokeStyle = "#fff"; x.stroke(); });
 }
 function drawLoupe(i) {
-  const L = $("#c-loupe"), lx = L.getContext("2d"), [sx, sy] = crop.quad[i], { s, ox, w } = crop.view, zoom = 3;
+  const L = $("#c-loupe"), lx = L.getContext("2d"), [sx, sy] = crop.quad[i], { s, ox, oy, w, h: hgt } = crop.view, zoom = 3, [IW, IH] = dims(crop.bmp);
   const side = (L.width / 2) / (s * zoom); // source pixels shown across the loupe
   lx.fillStyle = "#111"; lx.fillRect(0, 0, L.width, L.height);
-  lx.drawImage(crop.bmp, sx - side / 2, sy - side / 2, side, side, 0, 0, L.width, L.height);
+  const ax = Math.max(0, sx - side / 2), ay = Math.max(0, sy - side / 2), bx = Math.min(IW, sx + side / 2), by = Math.min(IH, sy + side / 2);
+  if (bx > ax && by > ay) { const k = L.width / side; lx.drawImage(crop.bmp, ax, ay, bx - ax, by - ay, (ax - (sx - side / 2)) * k, (ay - (sy - side / 2)) * k, (bx - ax) * k, (by - ay) * k); }
   lx.beginPath(); lx.moveTo(L.width / 2, L.height / 2 - 26); lx.lineTo(L.width / 2, L.height / 2 + 26); lx.moveTo(L.width / 2 - 26, L.height / 2); lx.lineTo(L.width / 2 + 26, L.height / 2);
   lx.strokeStyle = "rgba(0,0,0,.75)"; lx.lineWidth = 7; lx.stroke(); lx.strokeStyle = "#fff"; lx.lineWidth = 3; lx.stroke();
-  const fingerX = ox + sx * s;
+  const fingerX = ox + sx * s, fingerY = oy + sy * s;
   L.style.left = fingerX < w / 2 ? "auto" : "12px"; L.style.right = fingerX < w / 2 ? "12px" : "auto";
+  L.style.top = fingerY < hgt / 2 ? "auto" : "12px"; L.style.bottom = fingerY < hgt / 2 ? "12px" : "auto";
   L.hidden = false;
 }
 const stage = $("#c-stage");
@@ -903,14 +960,30 @@ stage.addEventListener("pointerdown", e => {
   const [x, y] = localPt(e), { s, ox, oy } = crop.view;
   let bi = -1, bd = 48;
   crop.quad.forEach(([a, b], i) => { const d = Math.hypot(ox + a * s - x, oy + b * s - y); if (d < bd) { bd = d; bi = i; } });
-  if (bi < 0) return;
+  const [[x0, y0], , [x1, y1]] = crop.quad;
+  if (bi < 0) { // inside the box: move it
+    const px = (x - ox) / s, py = (y - oy) / s;
+    if (px < x0 || px > x1 || py < y0 || py > y1) return;
+    crop.drag = 4; crop.grab = [px, py, crop.quad.map(p => p.slice())];
+    stage.setPointerCapture(e.pointerId); e.preventDefault(); return;
+  }
   crop.drag = bi; crop.grab = [ox + crop.quad[bi][0] * s - x, oy + crop.quad[bi][1] * s - y];
   stage.setPointerCapture(e.pointerId); e.preventDefault(); drawCrop(); drawLoupe(bi);
 });
 stage.addEventListener("pointermove", e => {
   if (crop.drag < 0) return;
   const [x, y] = localPt(e), { s, ox, oy } = crop.view, [IW, IH] = dims(crop.bmp);
-  crop.quad[crop.drag] = [Math.min(IW, Math.max(0, (x + crop.grab[0] - ox) / s)), Math.min(IH, Math.max(0, (y + crop.grab[1] - oy) / s))];
+  let [[x0, y0], , [x1, y1]] = crop.quad;
+  if (crop.drag === 4) { // move the whole box, kept inside the photo
+    const [gx, gy, q0] = crop.grab, bw = q0[2][0] - q0[0][0], bh = q0[2][1] - q0[0][1];
+    const nx = Math.min(IW - bw, Math.max(0, q0[0][0] + (x - ox) / s - gx)), ny = Math.min(IH - bh, Math.max(0, q0[0][1] + (y - oy) / s - gy));
+    crop.quad = rectQuad(nx, ny, nx + bw, ny + bh); drawCrop(); return;
+  }
+  const px = Math.min(IW, Math.max(0, (x + crop.grab[0] - ox) / s)), py = Math.min(IH, Math.max(0, (y + crop.grab[1] - oy) / s));
+  const min = 24 / s; // keep the box at least a finger wide
+  if (crop.drag === 0 || crop.drag === 3) x0 = Math.min(px, x1 - min); else x1 = Math.max(px, x0 + min);
+  if (crop.drag === 0 || crop.drag === 1) y0 = Math.min(py, y1 - min); else y1 = Math.max(py, y0 + min);
+  crop.quad = rectQuad(x0, y0, x1, y1);
   drawCrop(); drawLoupe(crop.drag);
 });
 const endDrag = () => { if (crop.drag < 0) return; crop.drag = -1; $("#c-loupe").hidden = true; drawCrop(); };
@@ -920,38 +993,72 @@ $("#c-skip").addEventListener("click", () => finishCrop(null));
 $("#c-auto").addEventListener("click", () => { crop.quad = crop.auto.map(p => p.slice()); drawCrop(); });
 $("#c-whole").addEventListener("click", () => { const [IW, IH] = dims(crop.bmp); crop.quad = [[0, 0], [IW, 0], [IW, IH], [0, IH]]; drawCrop(); });
 window.addEventListener("resize", () => { if (!$("#sheet-crop").hidden) cropLayout(); });
+// Same artwork seen before? Same title, and the same artist (or no artist typed).
+function findSame(label) {
+  const t = fold(label.title), a = fold(label.artist); if (!t) return null;
+  return state.works.find(w => !w.example && fold(w.title) === t && (!a || fold(w.artist) === a)) || null;
+}
+function askSame(w) {
+  const last = visitsOf(w)[0];
+  return new Promise(res => {
+    const back = h("div", { class: "dialog-back" });
+    const done = r => { back.remove(); res(r); };
+    back.append(h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "dlg-h" },
+      h("h3", { id: "dlg-h" }, "You’ve seen this before"),
+      h("p", {}, "“" + (w.title || "Untitled") + "”" + (w.artist ? " by " + w.artist : "") + " is already in your gallery, seen at " + museumOf(last) + (last.visitDate ? " on " + fmtDate(last.visitDate) : "") + ". Add this as a new visit to that artwork?"),
+      h("div", { class: "actions" },
+        h("button", { class: "btn primary", type: "button", onclick: () => done("visit") }, "Add as visit"),
+        h("button", { class: "btn", type: "button", onclick: () => done("separate") }, "Save separately"),
+        h("button", { class: "btn", type: "button", onclick: () => done(null) }, "Cancel"))));
+    document.body.append(back); back.querySelector(".btn.primary").focus();
+  });
+}
 $("#form").addEventListener("submit", async e => {
   e.preventDefault(); if (state.busy) return;
-  const v = { artist: F("artist").value.trim(), title: F("name").value.trim(), year: F("year").value.trim(), medium: F("medium").value.trim(), description: F("desc").value.trim(), museum: F("museum").value.trim(), city: F("city").value.trim(), visitDate: F("date").value, temporary: F("temp-yes").checked };
+  const label = { artist: F("artist").value.trim(), title: F("name").value.trim(), year: F("year").value.trim(), medium: F("medium").value.trim(), collection: F("collection").value.trim(), description: F("desc").value.trim() };
+  const place = { museum: F("museum").value.trim(), city: F("city").value.trim(), visitDate: F("date").value, temporary: F("temp-yes").checked };
   if (!state.editing && !state.pending.length) { F("error").textContent = "Add a photo of the artwork first."; F("error").hidden = false; return; }
-  const saved = [];
+  let saved = [], openId = null, openVid = null;
   try {
     if (state.editing) {
-      const w = state.works.find(x => x.id === state.editing);
-      Object.assign(w, v, { example: false, updated: Date.now() });
+      const w = state.works.find(x => x.id === state.editing), v = visitOf(w, state.editVid);
+      Object.assign(w, label, { example: false, updated: Date.now() });
+      Object.assign(v, place);
       const p = state.pending[0];
-      if (p) { Object.assign(w, { full: p.full, thumb: p.thumb, orig: p.orig, cutout: !!p.alpha }); delete w._r; dropUrls(w.id); }
-      await dbPut(w); saved.push(w);
+      if (p) { Object.assign(v, { full: p.full, thumb: p.thumb, orig: p.orig, cutout: !!p.alpha }); delete v._r; dropVisitUrls(v.vid); }
+      await dbPut(w); saved.push(w); openId = w.id; openVid = v.vid;
     } else {
-      let n = 0;
-      for (const p of state.pending) { const w = { id: uid(), ...v, full: p.full, thumb: p.thumb, orig: p.orig, cutout: !!p.alpha, created: Date.now() + n++ }; await dbPut(w); state.works.push(w); saved.push(w); }
+      const same = state.pending.length === 1 ? findSame(label) : null;
+      const choice = same ? await askSame(same) : "separate";
+      if (!choice) return;
+      if (choice === "visit") {
+        const v = toVisit({ ...place, ...state.pending[0] });
+        same.visits.push(v);
+        for (const k of Object.keys(label)) if (!same[k] && label[k]) same[k] = label[k]; // only fill in what was empty
+        same.example = false; same.updated = Date.now();
+        await dbPut(same); saved.push(same); openId = same.id; openVid = v.vid;
+      } else {
+        let n = 0;
+        for (const p of state.pending) { const w = { id: uid(), ...label, visits: [toVisit({ ...place, ...p })], created: Date.now() + n++ }; await dbPut(w); state.works.push(w); saved.push(w); }
+      }
     }
   } catch (err) {
     F("error").textContent = "Couldn’t save. Your iPhone may be low on storage."; F("error").hidden = false; return;
   }
-  const wasEditing = state.editing;
   closeSheet("#sheet-form"); await refresh();
-  if (wasEditing) openDetail(wasEditing);
-  toast(saved.length > 1 ? "Saved " + saved.length + " artworks" : "Saved");
+  if (openId) openDetail(openId, openVid);
+  toast(saved.length > 1 ? "Saved " + saved.length + " artworks" : openId && !state.editing ? "Added as a new visit" : "Saved");
 });
 
 /* ---------- suggestions from earlier artworks ---------- */
-const SUGGEST = { artist: "artist", name: "title", medium: "medium", museum: "museum", city: "city" };
+const SUGGEST = { artist: "artist", name: "title", medium: "medium", collection: "collection", museum: "museum", city: "city" };
 const MEDIUMS = ["Oil on canvas", "Oil on panel", "Tempera on panel", "Watercolour on paper", "Acrylic on canvas", "Fresco", "Pastel on paper", "Ink on paper", "Bronze", "Marble", "Photograph"];
 const fold = t => (t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
 function suggestionsFor(id, q) {
   const key = SUGGEST[id], nq = fold(q); if (!nq) return [];
-  let vals = state.works.filter(w => !w.example).map(w => (w[key] || "").trim()).filter(Boolean);
+  const real = state.works.filter(w => !w.example);
+  let vals = (key === "museum" || key === "city" ? real.flatMap(w => w.visits.map(v => v[key])) : real.map(w => w[key])).map(x => (x || "").trim()).filter(Boolean);
+  if (id === "collection") vals = vals.concat(real.flatMap(w => w.visits.map(v => v.museum)).filter(Boolean));
   if (id === "medium") vals = vals.concat(MEDIUMS);
   const uniq = new Map(); for (const v of vals) if (!uniq.has(fold(v))) uniq.set(fold(v), v);
   return [...uniq.values()].filter(v => { const f = fold(v); return f !== nq && f.includes(nq); })
@@ -970,7 +1077,7 @@ for (const id of Object.keys(SUGGEST)) {
   const pick = v => {
     input.value = v; hide(); input.closest(".field").classList.remove("filled");
     if (id === "museum" && !F("city").value.trim()) { // a museum you've been to before: fill in its city too
-      const prev = state.works.find(w => fold(w.museum) === fold(v) && w.city); if (prev) F("city").value = prev.city;
+      const prev = state.works.flatMap(w => w.visits).find(x => fold(x.museum) === fold(v) && x.city); if (prev) F("city").value = prev.city;
     }
   };
   const show = () => {
@@ -1006,7 +1113,7 @@ function zoomClamp() {
 }
 function openZoom() {
   const w = state.works.find(x => x.id === state.current); if (!w) return;
-  $("#z-img").src = url(w, "full"); $("#z-img").alt = $("#d-img").alt;
+  $("#z-img").src = url(w, "full", visitOf(w, state.currentVid)); $("#z-img").alt = $("#d-img").alt;
   zoom.s = 1; zoom.x = 0; zoom.y = 0; zoom.pts.clear(); zoomApply();
   $("#zoom").hidden = false; $("#z-close").focus({ preventScroll: true });
 }
@@ -1085,11 +1192,12 @@ async function readWithTesseract(blob, lang, progress) {
 }
 async function readWithClaude(blob) {
   const prompt = `This photo shows a museum wall label: the text plaque that hangs next to an artwork. Read it and reply with JSON only, no other text, in this shape:
-{"artist":"","title":"","year":"","medium":"","description":"","text":""}
+{"artist":"","title":"","year":"","medium":"","collection":"","description":"","text":""}
 - artist: the artist's name only, without nationality or life dates. Several artists: join with " and ". Unknown or workshop: as written.
 - title: the artwork's title, as written (keep its language).
 - year: the artwork's date as written, e.g. "1889", "c. 1650", "1503–1506".
 - medium: the materials as written, e.g. "Oil on canvas".
+- collection: who owns the work, from the credit line, e.g. "The National Gallery, London". Leave out how it was acquired (bought, gift of …) and inventory numbers.
 - description: the label's explanatory paragraph(s), word for word, paragraphs separated by \\n\\n. Leave out credit lines (gift of, purchased, inventory numbers).
 - text: every piece of text on the label, line breaks as \\n.
 Use "" for anything that is not on the label. If the photo shows no label text, return all fields as "".`;
@@ -1105,11 +1213,24 @@ function parseLabel(raw) {
   const letters = l => (l.match(/[\p{L}\p{N}]/gu) || []).length;
   const lines = raw.split(/\r?\n/).map(l => l.replace(/[|_~`^*<>{}\[\]]+/g, " ").replace(/\s+/g, " ").trim())
     .filter(l => l.length > 1 && letters(l) >= Math.max(2, l.replace(/\s/g, "").length * 0.6));
-  const out = { artist: "", title: "", year: "", medium: "", description: "" };
+  const out = { artist: "", title: "", year: "", medium: "", collection: "", description: "" };
+  const OWNER = /\b(museum|museu|museo|musée|musee|gallery|galerie|galleria|rijksmuseum|kunsthalle|institute|foundation|stichting|fondation|collection|collectie|collezione|sammlung)\b/i;
   const head = []; const desc = []; let inDesc = false;
   for (const l of lines) {
+    if (!out.collection && OWNER.test(l) && l.length < 120 && !/^(purchase|purchased|bought|gift|bequest|bequeathed|presented|acquired|museum purchase|aankoop|schenking|legaat|achat|don |legs|dation|schenkung|ankauf|compra|donación|acquisto|dono)\b/i.test(l) && (inDesc || /^(collection of|on loan from|lent by|courtesy)/i.test(l) || /^(the |het |le |la |de |museo |musée )/i.test(l) || /,\s*\p{Lu}/u.test(l)) && !/\.\s+\p{Ll}/u.test(l)) {
+      const c = l.replace(/^(collection of|collectie|collection|on loan from|lent by|courtesy( of)?)\s*:?\s*/i, "").split(/[.,]\s*(bought|purchased|purchase|gift|presented|bequeathed|acquired|accepted|on loan|lent|aankoop|schenking|legaat|achat|don|legs|dation|acquis|schenkung|ankauf|leihgabe|compra|donación|acquisto|dono)\b/i)[0].replace(/\.$/, "").trim();
+      if (c && OWNER.test(c)) { out.collection = c.charAt(0).toUpperCase() + c.slice(1); continue; }
+    }
     if (CREDIT.test(l) || /^(no\.|nr\.|object number|SK-|RF ?\d|NG\d|\d{2,}\.\d+)/i.test(l)) continue;
-    if (inDesc) { desc.push(l); continue; }
+    if (inDesc) {
+      if (!out.medium && MED.test(l) && l.length < 50 && !/\.\s+\S/.test(l)) { out.medium = l.replace(/\.$/, ""); continue; }
+      desc.push(l); continue;
+    }
+    const span = l.match(/^\(?(\d{4})\s*[-–—]\s*(\d{4})\)?\.?$/);
+    if (span && +span[2] - +span[1] > 15 && !out.title) { // "1841–1919" under the name: the artist's life, not the artwork's date
+      if (!out.artist && head.length) out.artist = head.pop();
+      continue;
+    }
     if (!out.year && YEAR.test(l)) { out.year = l.replace(/\.$/, ""); continue; }
     if (!out.medium && MED.test(l) && l.length < 70 && !/\.\s+\S/.test(l)) {
       const m = l.match(/^(.*?),\s*((?:c\.?|ca\.?|circa)?\s*\d{4}(?:\s*[-–—]\s*\d{2,4})?)$/i);
@@ -1140,8 +1261,8 @@ function parseLabel(raw) {
   return out;
 }
 
-const scanFields = { artist: "artist", title: "name", year: "year", medium: "medium", description: "desc" };
-const fieldNames = { artist: "artist", title: "title", year: "year", medium: "medium", description: "description", museum: "museum", city: "city" };
+const scanFields = { artist: "artist", title: "name", year: "year", medium: "medium", collection: "collection", description: "desc" };
+const fieldNames = { artist: "artist", title: "title", year: "year", medium: "medium", collection: "collection", description: "description", museum: "museum", city: "city" };
 function applyScan(found) {
   const filled = [];
   document.querySelectorAll(".field.filled").forEach(f => f.classList.remove("filled"));
@@ -1208,8 +1329,12 @@ async function backupNow() {
   toast("Preparing backup…", 8000);
   try {
     const works = [];
-    for (const w of state.works) { const { full, thumb, orig, ...rest } = w; works.push({ ...rest, image: await blobToDataURL(full) }); }
-    const blob = new Blob([JSON.stringify({ app: "gallery-log", version: 1, exported: new Date().toISOString(), works })], { type: "application/json" });
+    for (const w of state.works) {
+      const { visits, ...rest } = w, vs = [];
+      for (const v of visits) { const { full, thumb, orig, _r, ...vr } = v; vs.push({ ...vr, image: await blobToDataURL(full) }); }
+      works.push({ ...rest, visits: vs });
+    }
+    const blob = new Blob([JSON.stringify({ app: "gallery-log", version: 2, exported: new Date().toISOString(), works })], { type: "application/json" });
     $("#toast").hidden = true;
     if (await giveFile(blob, "gallery-log-backup-" + today() + ".json", "Gallery Log backup")) {
       state.lastBackup = started; await metaSet("lastBackup", started);
@@ -1226,18 +1351,27 @@ $("#s-import").addEventListener("change", async e => {
     if (data.app !== "gallery-log" || !Array.isArray(data.works)) throw new Error("bad");
     toast("Restoring…", 20000);
     let n = 0;
+    const restoreImage = async dataUrl => { const full = dataURLToBlob(dataUrl); const thumb = await scaleTo(await loadImage(full), 640, 0.8, full.type === "image/png"); return { full, thumb, orig: full }; };
     for (const r of data.works) {
-      if (!r.image) continue;
-      const full = dataURLToBlob(r.image); const thumb = await scaleTo(await loadImage(full), 640, 0.8, full.type === "image/png");
-      const { image, ...rest } = r; const w = { ...rest, id: rest.id || uid(), full, thumb };
-      await dbPut(w); dropUrls(w.id);
+      let w;
+      if (Array.isArray(r.visits)) { // version 2: one artwork, several visits
+        const { visits, ...rest } = r, vs = [];
+        for (const v of visits) { if (!v.image) continue; const { image, ...vr } = v; vs.push({ ...vr, vid: vr.vid || uid(), ...(await restoreImage(image)) }); }
+        if (!vs.length) continue;
+        w = { ...rest, id: rest.id || uid(), visits: vs };
+      } else { // version 1: place and photo on the artwork itself
+        if (!r.image) continue;
+        const { image, ...rest } = r; w = { ...rest, id: rest.id || uid(), ...(await restoreImage(image)) }; migrate(w);
+      }
+      dropUrls(state.works.find(x => x.id === w.id));
+      await dbPut(w);
       state.works = state.works.filter(x => x.id !== w.id); state.works.push(w); n++;
     }
     refresh(); closeSheet("#sheet-settings"); toast("Restored " + plural(n, "artwork", "artworks"));
   } catch (err) { toast("That file isn’t a Gallery Log backup.", 3600); }
 });
 async function removeExamples() {
-  for (const w of state.works.filter(w => w.example)) { try { await dbDel(w.id); } catch (e) {} dropUrls(w.id); }
+  for (const w of state.works.filter(w => w.example)) { try { await dbDel(w.id); } catch (e) {} dropUrls(w); }
   state.works = state.works.filter(w => !w.example);
   $("#s-examples").hidden = true; refresh(); toast("Examples removed");
 }
@@ -1312,7 +1446,9 @@ async function seedExamples() {
   for (const { kind, ...f } of list) {
     const blob = await paintExample(kind);
     const p = await processFile(blob);
-    const w = { id: "example-" + kind, ...f, full: p.full, thumb: p.thumb, orig: p.orig, example: true, created: Date.now() - 1e6 + n++ };
+    const { museum, city, visitDate, ...label } = f;
+    const created = Date.now() - 1e6 + n++;
+    const w = { id: "example-" + kind, ...label, visits: [toVisit({ museum, city, visitDate, ...p }, created)], example: true, created };
     await dbPut(w); state.works.push(w);
   }
 }
@@ -1322,6 +1458,7 @@ async function start() {
   try { const v = localStorage.getItem("gl-view"); if (v) { state.view = v; document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-selected", x.dataset.view === v ? "true" : "false")); } } catch (e) {}
   try { state.db = await openDB(); } catch (e) { state.db = null; }
   try { state.works = await dbAll(); } catch (e) { state.works = []; }
+  for (const w of state.works) if (migrate(w)) { try { await dbPut(w); } catch (e) {} }
   state.lastBackup = (await metaGet("lastBackup")) || 0;
   try { state.lastBackup = Math.max(state.lastBackup, Number(localStorage.getItem("gl-last-backup")) || 0); } catch (_) {}
   if (!state.works.length && !(await metaGet("seeded"))) {
