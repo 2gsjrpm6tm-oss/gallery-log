@@ -229,6 +229,8 @@ select.lang { border: 1px solid var(--line); background: var(--surface); border-
 .pv .btn { padding: 5px 12px; font-size: .82rem; }
 .picker .row { flex-wrap: wrap; }
 .thumb.cutout { background: transparent; box-shadow: none; }
+.thumb.missing { aspect-ratio: 4 / 5; display: grid; place-items: center; color: var(--muted); font-size: .82rem; text-align: center; padding: 8px; }
+.missing-note { margin: 0; padding: 40px 12px; color: var(--muted); text-align: center; }
 .thumb.cutout img { filter: drop-shadow(0 4px 10px rgba(0,0,0,.28)); }
 .strip .thumb.cutout img { box-shadow: none; }
 
@@ -296,7 +298,7 @@ select.lang { border: 1px solid var(--line); background: var(--surface); border-
     <button class="btn" type="button" id="d-edit">Edit</button>
   </div></div>
   <div class="gutter"><div class="sheet-body">
-    <div class="viewer"><img id="d-img" alt="">
+    <div class="viewer"><img id="d-img" alt=""><p class="missing-note" id="d-missing" hidden>Photo missing. Use Edit → Replace photo to add it again.</p>
       <button class="zoom-btn" type="button" id="d-zoom" aria-label="View full screen">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>
       </button>
@@ -379,18 +381,17 @@ select.lang { border: 1px solid var(--line); background: var(--surface); border-
       <div class="scan-status" id="f-scan-status" hidden aria-live="polite"></div>
       <details class="raw" id="f-scan-raw" hidden><summary>Text read from the label</summary><pre></pre></details>
       <div class="fields">
-        <div class="field"><label for="f-artist">Artist</label><input id="f-artist" autocomplete="off" placeholder="e.g. Berthe Morisot"></div>
-        <div class="field"><label for="f-name">Title</label><input id="f-name" autocomplete="off" placeholder="e.g. The Cradle"></div>
-        <div class="field"><label for="f-year">Year</label><input id="f-year" autocomplete="off" placeholder="e.g. 1872 or c. 1500"></div>
-        <div class="field"><label for="f-medium">Medium</label><input id="f-medium" autocomplete="off" placeholder="e.g. Oil on canvas"></div>
-        <div class="field full"><label for="f-collection">Collection (optional)</label><input id="f-collection" autocomplete="off" placeholder="Who owns it, e.g. The National Gallery, London"></div>
-        <div class="field full"><label for="f-desc">Description and notes</label><textarea id="f-desc" placeholder="What caught your eye, what the guide said, where it hung…"></textarea></div>
+        <div class="field"><label for="f-artist">Artist</label><input id="f-artist" autocomplete="off"></div>
+        <div class="field"><label for="f-name">Title</label><input id="f-name" autocomplete="off"></div>
+        <div class="field"><label for="f-year">Year</label><input id="f-year" autocomplete="off"></div>
+        <div class="field"><label for="f-medium">Medium</label><input id="f-medium" autocomplete="off"></div>
+        <div class="field full"><label for="f-desc">Description and notes</label><textarea id="f-desc"></textarea></div>
       </div>
 
       <div class="section-label">Visit</div>
       <div class="fields">
-        <div class="field full"><label for="f-museum">Museum or location</label><input id="f-museum" autocomplete="off" placeholder="e.g. Musée d’Orsay"></div>
-        <div class="field"><label for="f-city">City</label><input id="f-city" autocomplete="off" placeholder="e.g. Paris"></div>
+        <div class="field full"><label for="f-museum">Museum or location</label><input id="f-museum" autocomplete="off"></div>
+        <div class="field"><label for="f-city">City</label><input id="f-city" autocomplete="off"></div>
         <div class="field"><label for="f-date">Visit date</label><input id="f-date" type="date"></div>
         <div class="field full"><span class="flabel" id="f-temp-label">Temporary exhibition</span>
           <div class="choice" role="radiogroup" aria-labelledby="f-temp-label">
@@ -398,6 +399,7 @@ select.lang { border: 1px solid var(--line); background: var(--surface); border-
             <label><input type="radio" name="temp" id="f-temp-yes" value="yes"><span>Yes</span></label>
           </div>
         </div>
+        <div class="field full" id="f-collection-field" hidden><label for="f-collection">Collection (who owns it)</label><input id="f-collection" autocomplete="off"></div>
       </div>
       <p class="error" id="f-error" hidden></p>
     </div></div>
@@ -495,8 +497,29 @@ function openDB() {
   });
 }
 const os = (name, mode) => state.db.transaction(name, mode).objectStore(name);
-const dbAll = async () => state.db ? req(os("works", "readonly").getAll()) : [];
-const dbPut = async w => { if (state.db) await req(os("works", "readwrite").put(w)); };
+const PHOTO_KEYS = ["full", "thumb", "orig"];
+async function packBlob(b) { return b instanceof Blob ? { __bytes: await b.arrayBuffer(), type: b.type } : b; }
+const unpackBlob = x => x && x.__bytes ? new Blob([x.__bytes], { type: x.type || "image/jpeg" }) : x;
+async function packWork(w) {
+  const out = { ...w }; delete out._r; delete out._raw;
+  const packVisit = async v => {
+    const pv = { ...v }; delete pv._r; delete pv.broken;
+    for (const k of PHOTO_KEYS) {
+      if (k === "orig" && v.orig === v.full) { pv.orig = null; continue; }
+      try { pv[k] = await packBlob(v[k]); } catch (e) { pv[k] = v[k]; } // unreadable: keep what was there
+    }
+    return pv;
+  };
+  if (Array.isArray(w.visits)) { out.visits = []; for (const v of w.visits) out.visits.push(await packVisit(v)); }
+  return out;
+}
+function unpackWork(r) {
+  const fix = o => { for (const k of PHOTO_KEYS) { if (o[k] instanceof Blob) r._raw = true; o[k] = unpackBlob(o[k]); } if (!o.orig) o.orig = o.full; };
+  if (Array.isArray(r.visits)) r.visits.forEach(fix); else fix(r);
+  return r;
+}
+const dbAll = async () => state.db ? (await req(os("works", "readonly").getAll())).map(unpackWork) : [];
+const dbPut = async w => { if (state.db) { const rec = await packWork(w); await req(os("works", "readwrite").put(rec)); } }; // pack first: the write must not wait
 const dbDel = async id => { if (state.db) await req(os("works", "readwrite").delete(id)); };
 const metaGet = async k => { try { return state.db ? await req(os("meta", "readonly").get(k)) : null; } catch (e) { return null; } };
 const metaSet = async (k, v) => { try { if (state.db) await req(os("meta", "readwrite").put(v, k)); } catch (e) {} };
@@ -627,7 +650,7 @@ const artistKey = w => artistOf(w).toLowerCase().normalize("NFD").replace(/[\u03
 function card(w, inStrip) {
   const mv = mainV(w), n = w.visits.length;
   return h("button", { class: "card", type: "button", onclick: () => openDetail(w.id) },
-    h("div", { class: mv.cutout ? "thumb cutout" : "thumb" }, h("img", { src: url(w, "thumb"), alt: (w.title || "Untitled") + (w.artist ? " by " + w.artist : ""), loading: "lazy", decoding: "async" }),
+    h("div", { class: mv.broken ? "thumb missing" : mv.cutout ? "thumb cutout" : "thumb" }, mv.broken ? h("span", {}, "Photo missing") : h("img", { src: url(w, "thumb"), alt: (w.title || "Untitled") + (w.artist ? " by " + w.artist : ""), loading: "lazy", decoding: "async" }),
       w.example ? h("span", { class: "tag" }, "Example") : null, n > 1 ? h("span", { class: "seen-badge" }, "Seen " + n + "×") : null),
     inStrip ? h("div", { class: "label" }, h("span", { class: "t lead" }, w.title || "Untitled"), w.year ? h("span", { class: "y" }, w.year) : null)
             : h("div", { class: "label" }, h("span", { class: "a" }, w.artist || "Unknown artist"), h("span", { class: "t" }, w.title || "Untitled")));
@@ -661,6 +684,10 @@ function render() {
   const list = $("#list"); list.replaceChildren();
   $("#count").textContent = state.works.length ? plural(state.works.length, "artwork", "artworks") : "";
   if (!state.db) list.append(h("div", { class: "banner" }, "This browser isn’t letting Gallery Log store photos, so new artworks disappear when you close it."));
+  const broken = state.works.filter(w => w.visits.some(v => v.broken)).length;
+  if (broken) list.append(h("div", { class: "banner backup", role: "alert" },
+    h("span", {}, "The photos of " + plural(broken, "artwork", "artworks") + " couldn’t be loaded. Your wall labels and notes are safe. If you have a backup file, restore it to get the photos back; otherwise add the photo again with Edit → Replace photo."),
+    h("button", { class: "btn primary", type: "button", onclick: () => $("#btn-settings").click() }, "Restore backup")));
   const nb = notBackedUp();
   if (nb) list.append(h("div", { class: "banner backup", role: "status" },
     h("span", {}, (nb === 1 ? "1 artwork isn’t" : nb + " artworks aren’t") + " backed up yet. Your gallery is only stored on this phone."),
@@ -750,7 +777,8 @@ function openDetail(id, vid) {
 // Shows the selected visit's photo, the photo picker and the list of visits.
 function showVisit(w) {
   const v = visitOf(w, state.currentVid), multi = w.visits.length > 1, main = mainV(w);
-  $("#d-img").src = url(w, "full", v);
+  $("#d-img").hidden = !!v.broken; $("#d-missing").hidden = !v.broken; $("#d-zoom").hidden = !!v.broken;
+  if (!v.broken) $("#d-img").src = url(w, "full", v);
   $("#d-img").alt = (w.title || "Untitled") + (w.artist ? " by " + w.artist : "");
   $("#d-photobar").hidden = !multi;
   if (multi) {
@@ -807,6 +835,8 @@ async function openForm(w, vid) {
   F("photo-label").textContent = w ? "Replace photo" : "Choose photo";
   F("hint").hidden = !!w;
   renderPreviews();
+  const syncTemp = () => { F("collection-field").hidden = !F("temp-yes").checked; };
+  F("temp-yes").onchange = F("temp-no").onchange = syncTemp;
   if (w) {
     const v = visitOf(w, state.editVid);
     F("temp-yes").checked = !!v.temporary; F("temp-no").checked = !v.temporary;
@@ -814,6 +844,7 @@ async function openForm(w, vid) {
     F("collection").value = w.collection || "";
     F("desc").value = w.description || ""; F("museum").value = v.museum || ""; F("city").value = v.city || ""; F("date").value = v.visitDate || "";
   }
+  syncTemp();
   openSheet("#sheet-form");
 }
 const pvUrls = [];
@@ -1374,7 +1405,7 @@ $("#s-import").addEventListener("change", async e => {
         const { visits, ...rest } = r, vs = [];
         for (const v of visits) { if (!v.image) continue; const { image, ...vr } = v; vs.push({ ...vr, vid: vr.vid || uid(), ...(await restoreImage(image)) }); }
         if (!vs.length) continue;
-        w = { ...rest, id: rest.id || uid(), visits: vs };
+        w = { ...rest, id: rest.id || uid(), visits: vs.map(v => { delete v.broken; return v; }) };
       } else { // version 1: place and photo on the artwork itself
         if (!r.image) continue;
         const { image, ...rest } = r; w = { ...rest, id: rest.id || uid(), ...(await restoreImage(image)) }; migrate(w);
@@ -1474,7 +1505,11 @@ async function start() {
   try { const v = localStorage.getItem("gl-view"); if (v) { state.view = v; document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-selected", x.dataset.view === v ? "true" : "false")); } } catch (e) {}
   try { state.db = await openDB(); } catch (e) { state.db = null; }
   try { state.works = await dbAll(); } catch (e) { state.works = []; }
-  for (const w of state.works) if (migrate(w)) { try { await dbPut(w); } catch (e) {} }
+  for (const w of state.works) {
+    const moved = migrate(w);
+    for (const v of w.visits) { try { await v.thumb.slice(0, 16).arrayBuffer(); } catch (e) { v.broken = true; } }
+    if (moved || w._raw) { try { await dbPut(w); } catch (e) {} delete w._raw; }
+  }
   state.lastBackup = (await metaGet("lastBackup")) || 0;
   try { state.lastBackup = Math.max(state.lastBackup, Number(localStorage.getItem("gl-last-backup")) || 0); } catch (_) {}
   if (!state.works.length && !(await metaGet("seeded"))) {
