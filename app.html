@@ -202,6 +202,7 @@ select.lang { border: 1px solid var(--line); background: var(--surface); border-
 .strip .card { flex: 0 0 140px; width: 140px; margin: 0; scroll-snap-align: start; }
 .strip .thumb { height: 170px; display: grid; place-items: center; background: var(--mat); box-shadow: none; }
 .label .t.lead { color: var(--ink); }
+.label .seen-at { color: var(--accent); font-size: .76rem; font-weight: 600; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .label .y { color: var(--muted); font-variant-numeric: tabular-nums; }
 .strip .thumb img { width: auto; height: auto; max-width: 100%; max-height: 170px; box-shadow: var(--shadow); }
 .label-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 6px 0 -4px; }
@@ -631,28 +632,29 @@ const museumOf = v => (v.museum || "").trim() || "Unknown location";
 const artistOf = w => (w.artist || "").trim() || "Unknown artist";
 const artistKey = w => artistOf(w).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
 
-function card(w, inStrip) {
+function card(w, inStrip, note) {
   const mv = mainV(w), n = w.visits.length;
   return h("button", { class: "card", type: "button", onclick: () => openDetail(w.id) },
     h("div", { class: mv.broken ? "thumb missing" : mv.cutout ? "thumb cutout" : "thumb" }, mv.broken ? h("span", {}, "Photo missing") : h("img", { src: url(w, "thumb"), alt: (w.title || "Untitled") + (w.artist ? " by " + w.artist : ""), loading: "lazy", decoding: "async" }),
       w.example ? h("span", { class: "tag" }, "Example") : null, n > 1 ? h("span", { class: "seen-badge" }, "Seen " + n + "×") : null),
     inStrip ? h("div", { class: "label" }, h("span", { class: "t lead" }, w.title || "Untitled"), w.year ? h("span", { class: "y" }, w.year) : null)
-            : h("div", { class: "label" }, h("span", { class: "a" }, w.artist || "Unknown artist"), h("span", { class: "t" }, w.title || "Untitled")));
+            : h("div", { class: "label" }, h("span", { class: "a" }, w.artist || "Unknown artist"), h("span", { class: "t" }, w.title || "Untitled"), note ? h("span", { class: "seen-at" }, note) : null));
 }
-function group(eyebrow, title, meta, works, titleOnly) {
+function group(eyebrow, title, meta, works, titleOnly, notes) {
   return h("section", { class: "group" },
     h("div", { class: "ghead" }, eyebrow ? h("span", { class: "eyebrow" }, eyebrow) : null, h("h2", {}, title), meta ? h("span", { class: "meta" }, meta) : null),
-    h("div", { class: "grid" }, masonry(works, titleOnly)));
+    h("div", { class: "grid" }, masonry(works, titleOnly, notes)));
 }
 // Columns that always start level: each card goes into the currently shortest column,
 // using the photo's proportions (w._r = width / height) to estimate its height.
 function colCount() { const wdt = $("#list").clientWidth || innerWidth; return wdt < 440 ? 2 : Math.max(2, Math.floor((wdt + 12) / 182)); }
-function masonry(works, titleOnly) {
+function masonry(works, titleOnly, notes) {
   const n = colCount(), cols = Array.from({ length: n }, () => h("div", { class: "col" })), heights = new Array(n).fill(0);
   for (const w of works) {
     const i = heights.indexOf(Math.min(...heights));
-    cols[i].append(card(w, titleOnly));
-    heights[i] += 1 / (mainV(w)._r || 0.8) + 0.42;
+    const note = notes && notes.get(w);
+    cols[i].append(card(w, titleOnly, note));
+    heights[i] += 1 / (mainV(w)._r || 0.8) + 0.42 + (note ? 0.12 : 0);
   }
   return cols;
 }
@@ -690,9 +692,9 @@ function render() {
   } else if (state.view === "visits") {
     const m = new Map(); // one group per museum and date; an artwork seen on two visits shows in both
     const pairs = items.flatMap(w => w.visits.map(v => ({ w, v }))).sort((a, b) => byVisitRecent(a.v, b.v));
-    for (const { w, v } of pairs) { const k = museumOf(v).toLowerCase() + "|" + (v.visitDate || ""); if (!m.has(k)) m.set(k, { v, ws: [] }); const g = m.get(k); if (!g.ws.includes(w)) g.ws.push(w); }
-    for (const { v, ws } of m.values()) {
-      list.append(group(fmtDate(v.visitDate, true), museumOf(v), [v.city, v.temporary ? "Temporary exhibition" : "", plural(ws.length, "artwork", "artworks")].filter(Boolean).join(" · "), ws));
+    for (const { w, v } of pairs) { const k = museumKey(museumOf(v)) + "|" + (v.visitDate || ""); if (!m.has(k)) m.set(k, { v, ws: [], allTemp: true }); const g = m.get(k); if (!g.ws.includes(w)) g.ws.push(w); if (!v.temporary) g.allTemp = false; }
+    for (const { v, ws, allTemp } of m.values()) {
+      list.append(group(fmtDate(v.visitDate, true), museumOf(v), [v.city, allTemp ? "Temporary exhibition" : "", plural(ws.length, "artwork", "artworks")].filter(Boolean).join(" · "), ws));
     }
   } else if (state.view === "artists") {
     const m = new Map();
@@ -707,14 +709,31 @@ function render() {
       list.append(group(null, artistOf(ws[0]), [plural(ws.length, "artwork", "artworks"), plural(museums, "museum", "museums")].join(" · "), ws, true));
     }
   } else {
+    // A loan in a temporary exhibition goes under the museum that owns it (Collection); everything else under where you saw it.
     const m = new Map();
     for (const w of items) for (const v of w.visits) {
-      const k = museumOf(v).toLowerCase(); if (!m.has(k)) m.set(k, { name: museumOf(v), city: "", dates: new Set(), ws: [] });
-      const g = m.get(k); g.dates.add(v.visitDate || ""); if (!g.city && v.city) g.city = v.city; if (!g.ws.includes(w)) g.ws.push(w);
+      const home = homeOf(w, v), k = museumKey(home.name);
+      if (!m.has(k)) m.set(k, { name: "", city: "", dates: new Set(), ws: [], here: new Set(), via: new Map() });
+      const g = m.get(k);
+      if (!g.ws.includes(w)) g.ws.push(w);
+      if (home.loan) { if (!g.via.has(w)) g.via.set(w, museumOf(v)); if (!g.name) g.name = home.name; if (!g.city) g.city = home.city; }
+      else { g.here.add(w); g.dates.add(v.visitDate || ""); g.name = g.name && g.dates.size > 1 ? g.name : museumOf(v); if (v.city) g.city = g.city || v.city; }
     }
     const groups = [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
-    for (const g of groups) list.append(group(g.city || null, g.name, [plural(g.dates.size, "visit", "visits"), plural(g.ws.length, "artwork", "artworks")].join(" · "), g.ws));
+    for (const g of groups) {
+      const notes = new Map(), elsewhere = g.ws.filter(w => !g.here.has(w));
+      for (const w of elsewhere) notes.set(w, "Seen in " + g.via.get(w));
+      const meta = [g.dates.size ? plural(g.dates.size, "visit", "visits") : "Not visited", plural(g.ws.length, "artwork", "artworks") + (elsewhere.length ? ", " + elsewhere.length + " seen elsewhere" : "")].join(" · ");
+      list.append(group(g.city || null, g.name, meta, g.ws, false, notes));
+    }
   }
+}
+// "Musée d'Orsay, Paris" -> museum and city; names compared without accents, "The" and punctuation.
+function splitCollection(c) { const i = c.indexOf(","); return i < 0 ? { name: c.trim(), city: "" } : { name: c.slice(0, i).trim(), city: c.slice(i + 1).split(",")[0].trim() }; }
+const museumKey = n => fold(n).replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, " ").trim() || "unknown";
+function homeOf(w, v) {
+  if (v.temporary && (w.collection || "").trim()) { const c = splitCollection(w.collection); if (museumKey(c.name) !== museumKey(museumOf(v))) return { ...c, loan: true }; }
+  return { name: museumOf(v), city: v.city || "", loan: false };
 }
 async function refresh() { await ensureRatios(); lastCols = colCount(); render(); }
 
