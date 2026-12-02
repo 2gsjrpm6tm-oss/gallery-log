@@ -438,7 +438,7 @@ select.lang { border: 1px solid var(--line); background: var(--surface); border-
       <div class="actions">
         <button class="btn primary" type="button" id="s-export">Save backup file</button>
         <label class="btn" for="s-import">Restore from backup</label>
-        <input class="vh" id="s-import" type="file" accept="application/json,.json">
+        <input class="vh" id="s-import" type="file" accept=".zip,application/zip,application/json,.json">
       </div>
     </div>
     <div class="setting" id="f-lang-wrap" hidden>
@@ -1354,20 +1354,70 @@ $("#btn-settings").addEventListener("click", async () => {
   $("#s-storage").textContent = line;
   openSheet("#sheet-settings");
 });
+/* ---------- zip files (photos stored as they are; JPEGs don't shrink further) ---------- */
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xFFFFFFFF; for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+async function makeZip(files) { // files: [{ name, data: Blob | string }]
+  const enc = new TextEncoder(), parts = [], central = [];
+  const now = new Date(), dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1), dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name);
+    const data = typeof f.data === "string" ? enc.encode(f.data) : new Uint8Array(await f.data.arrayBuffer());
+    const crc = crc32(data), head = new DataView(new ArrayBuffer(30));
+    head.setUint32(0, 0x04034b50, true); head.setUint16(4, 20, true); head.setUint16(6, 0x0800, true); head.setUint16(8, 0, true);
+    head.setUint16(10, dosTime, true); head.setUint16(12, dosDate, true); head.setUint32(14, crc, true);
+    head.setUint32(18, data.length, true); head.setUint32(22, data.length, true); head.setUint16(26, name.length, true); head.setUint16(28, 0, true);
+    parts.push(head.buffer, name, data);
+    const cd = new DataView(new ArrayBuffer(46));
+    cd.setUint32(0, 0x02014b50, true); cd.setUint16(4, 20, true); cd.setUint16(6, 20, true); cd.setUint16(8, 0x0800, true); cd.setUint16(10, 0, true);
+    cd.setUint16(12, dosTime, true); cd.setUint16(14, dosDate, true); cd.setUint32(16, crc, true); cd.setUint32(20, data.length, true); cd.setUint32(24, data.length, true);
+    cd.setUint16(28, name.length, true); cd.setUint32(42, offset, true);
+    central.push(cd.buffer, name);
+    offset += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((n, b) => n + b.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end.buffer], { type: "application/zip" });
+}
+async function readZip(buf) { // -> Map(name -> Uint8Array)
+  const dv = new DataView(buf), out = new Map(), dec = new TextDecoder();
+  let e = buf.byteLength - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("not a zip");
+  let p = dv.getUint32(e + 16, true); const count = dv.getUint16(e + 10, true);
+  for (let i = 0; i < count; i++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), loc = dv.getUint32(p + 42, true);
+    const name = dec.decode(new Uint8Array(buf, p + 46, nlen));
+    const start = loc + 30 + dv.getUint16(loc + 26, true) + dv.getUint16(loc + 28, true);
+    let data = new Uint8Array(buf, start, csize);
+    if (method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    out.set(name, data);
+    p += 46 + nlen + xlen + clen;
+  }
+  return out;
+}
+
 async function backupNow() {
   if (!state.works.length) { toast("Nothing to back up yet."); return; }
   const started = Date.now();
   toast("Preparing backup…", 8000);
   try {
-    const works = [];
+    const works = [], photos = [];
     for (const w of state.works) {
-      const { visits, ...rest } = w, vs = [];
-      for (const v of visits) { const { full, thumb, orig, _r, ...vr } = v; vs.push({ ...vr, image: await blobToDataURL(full) }); }
+      const { visits, _r, _raw, ...rest } = w, vs = [];
+      for (const v of visits) {
+        const { full, thumb, orig, _r, broken, ...vr } = v;
+        if (broken || !full) { vs.push(vr); continue; }
+        const name = "photos/" + v.vid + (full.type === "image/png" ? ".png" : ".jpg");
+        photos.push({ name, data: full }); vs.push({ ...vr, photo: name });
+      }
       works.push({ ...rest, visits: vs });
     }
-    const blob = new Blob([JSON.stringify({ app: "gallery-log", version: 2, exported: new Date().toISOString(), works })], { type: "application/json" });
+    const json = JSON.stringify({ app: "gallery-log", version: 3, exported: new Date().toISOString(), works });
+    const blob = await makeZip([{ name: "backup.json", data: json }, ...photos]);
     $("#toast").hidden = true;
-    if (await giveFile(blob, "gallery-log-backup-" + today() + ".json", "Gallery Log backup")) {
+    // Always the same name, so saving to Files offers to replace the previous backup.
+    if (await giveFile(blob, "Gallery Log backup.zip", "Gallery Log backup")) {
       state.lastBackup = started; await metaSet("lastBackup", started);
       try { localStorage.setItem("gl-last-backup", String(started)); } catch (_) {}
       render(); toast("Backup saved");
@@ -1378,16 +1428,29 @@ $("#s-export").addEventListener("click", backupNow);
 $("#s-import").addEventListener("change", async e => {
   const file = e.target.files[0]; e.target.value = ""; if (!file) return;
   try {
-    const data = JSON.parse(await file.text());
+    toast("Restoring…", 30000);
+    const buf = await file.arrayBuffer(), head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+    let data, zip = null;
+    if (head[0] === 0x50 && head[1] === 0x4B) { // "PK": a zip backup
+      zip = await readZip(buf);
+      data = JSON.parse(new TextDecoder().decode(zip.get("backup.json") || new Uint8Array()));
+    } else data = JSON.parse(new TextDecoder().decode(buf));
     if (data.app !== "gallery-log" || !Array.isArray(data.works)) throw new Error("bad");
-    toast("Restoring…", 20000);
     let n = 0;
-    const restoreImage = async dataUrl => { const full = dataURLToBlob(dataUrl); const thumb = await scaleTo(await loadImage(full), 640, 0.8, full.type === "image/png"); return { full, thumb, orig: full }; };
+    const toBlob = src => {
+      if (typeof src === "string" && src.startsWith("data:")) return dataURLToBlob(src);
+      const bytes = zip && zip.get(src); if (!bytes) return null;
+      return new Blob([bytes.slice()], { type: /\.png$/i.test(src) ? "image/png" : "image/jpeg" });
+    };
+    const restoreImage = async src => { const full = toBlob(src); if (!full) return null; const thumb = await scaleTo(await loadImage(full), 640, 0.8, full.type === "image/png"); return { full, thumb, orig: full }; };
     for (const r of data.works) {
       let w;
       if (Array.isArray(r.visits)) { // version 2: one artwork, several visits
         const { visits, ...rest } = r, vs = [];
-        for (const v of visits) { if (!v.image) continue; const { image, ...vr } = v; vs.push({ ...vr, vid: vr.vid || uid(), ...(await restoreImage(image)) }); }
+        for (const v of visits) {
+          const { image, photo, ...vr } = v, pic = await restoreImage(photo || image);
+          if (pic) vs.push({ ...vr, vid: vr.vid || uid(), ...pic });
+        }
         if (!vs.length) continue;
         w = { ...rest, id: rest.id || uid(), visits: vs.map(v => { delete v.broken; return v; }) };
       } else { // version 1: place and photo on the artwork itself
