@@ -611,7 +611,7 @@ async function giveFile(blob, name, title) {
     catch (e) { if (e?.code !== "declined") toast("This view can’t save files. Open the installed app to save.", 3600); return false; }
   }
   if (navigator.canShare && navigator.share) {
-    try { if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return true; // no title: iPhone would save it as an extra text file } }
+    try { if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return true; } } // no title: iPhone would save it as an extra text file
     catch (e) { if (e && e.name === "AbortError") return false; }
   }
   const a = h("a", { href: URL.createObjectURL(file), download: name });
